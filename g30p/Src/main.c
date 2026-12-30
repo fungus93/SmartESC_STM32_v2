@@ -692,7 +692,7 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(REAR_LED_GPIO_Port, REAR_LED_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(REAR_LED_GPIO_Port, REAR_LED_Pin, GPIO_PIN_SET);
 
   /*Configure GPIO pin : PWR_BTN_Pin */
   GPIO_InitStruct.Pin = PWR_BTN_Pin;

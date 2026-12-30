@@ -40,7 +40,6 @@ enum dash_mode{
 typedef struct {
 	uint8_t mode;
 	uint8_t battery;
-	uint8_t light;
 	uint8_t beep;
 	uint8_t speed;
 	uint8_t faultcode;

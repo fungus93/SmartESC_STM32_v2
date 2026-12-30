@@ -1151,7 +1151,7 @@ void commands_process_packet(unsigned char *data, unsigned int len,
 					app_update_dash_status();
 					buffer[ind++] = dash_status.mode;
 					buffer[ind++] = dash_status.battery;
-					buffer[ind++] = dash_status.light;
+					buffer[ind++] = 0; // light, not supported
 					buffer[ind++] = dash_status.beep;
 					buffer[ind++] = dash_status.speed;
 					buffer[ind++] = dash_status.faultcode;
