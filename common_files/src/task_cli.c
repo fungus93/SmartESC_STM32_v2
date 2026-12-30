@@ -65,6 +65,7 @@ static uint32_t uart_get_write_pos(port_str * port){
 void task_cli(void * argument)
 {
 	uint32_t rd_ptr=0;
+	uint32_t last_rx=0;
 	port_str * port = (port_str*) argument;
 	uint8_t * usart_rx_dma_buffer = pvPortMalloc(port->rx_buffer_size);
 	HAL_UART_MspInit(port->uart);
@@ -82,6 +83,15 @@ void task_cli(void * argument)
 	for(;;)
 	{
 		/* `#START TASK_LOOP_CODE` */
+		if(rd_ptr != uart_get_write_pos(port)){
+			// Drop an incomplete packet after a pause. Otherwise noise (e.g. from a
+			// Bluetooth module powering up) that looks like a packet header swallows
+			// up to 512 bytes of the following valid packets.
+			if((xTaskGetTickCount() - last_rx) > MS_TO_TICKS(PACKET_RX_TIMEOUT)){
+				packet_reset(port->phandle);
+			}
+			last_rx = xTaskGetTickCount();
+		}
 		while(rd_ptr != uart_get_write_pos(port)) {
 			packet_process_byte(usart_rx_dma_buffer[rd_ptr], port->phandle);
 			rd_ptr++;

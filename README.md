@@ -94,6 +94,15 @@ Enable the keyboard control :
 You're ready to test your M365 controller with your keyboard !
 
 
+# Bluetooth
+
+VESC Tool on a phone only finds BLE modules with the Nordic UART service (UUID `6e400001-b5a3-f393-e0a9-e50e24dcca9e`): an nRF51/nRF52 module with VESC firmware, or an ESP32 running a BLE to UART bridge with that service. **HM-10, AT-09, BT05 and similar (service FFE0) and HC-05/HC-06 do not work with it.**
+
+- Module UART: 115200 baud, 8N1, 3.3V level (same as "UART baudrate" in the app settings, General page).
+- M365: use the BMS connector. Module TX to R (PB11), module RX to T (PB10), and GND. Do not use the single wire UART of the dash connector.
+- Supply the module from a permanent 5V or 3.3V, matching the module. The rear light wire of the BMS connector is switched off by this firmware.
+- Only one device can use this UART. Disconnect the BMS and the USB serial adapter.
+
 # Analog throttle and brake (M365)
 
 Hall throttle on PA6 (MCU pin 16), hall brake lever on PA7 (MCU pin 17). These are the phase A and B voltage inputs of the board, which this firmware does not use.
