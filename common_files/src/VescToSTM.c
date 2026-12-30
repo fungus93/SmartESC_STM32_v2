@@ -109,7 +109,12 @@ int16_t VescToSTM_Iq_lim_hook(int16_t iq){
 	uint16_t temp = NTC_GetAvTemp_d(pMCT[M1]->pTemperatureSensor);
 	if(temp < fp.temp_cut_start){
 		app_adc_set_mode(DASH_MODE_TEMP);
-		iq = utils_map_int(temp, fp.temp_cut_start, fp.battery_cut_end, 0, iq);
+		//NTC value falls with rising temperature, so temp_cut_end < temp_cut_start
+		if(temp <= fp.temp_cut_end){
+			iq = 0;
+		}else{
+			iq = utils_map_int(temp, fp.temp_cut_start, fp.temp_cut_end, iq, 0);
+		}
 	}else{
 		app_adc_clear_mode(DASH_MODE_TEMP);
 	}
