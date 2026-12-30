@@ -112,7 +112,7 @@ Hall throttle on PA6 (MCU pin 16), hall brake lever on PA7 (MCU pin 17). These a
 3. Supply the throttle and the brake lever from 5V and GND.
 4. In VESC Tool set the app to "ADC" or "ADC and UART", control type "Current No Reverse Brake ADC", and calibrate start and end voltage for both inputs (about 0.7V and 2.6V).
 
-Both inputs must be connected. Below 0.25V or above 3.0V on either one the motor is released. After power on or a fault, the throttle works only after throttle and brake were released once.
+Both inputs must be connected. Below 0.25V or above 3.0V on either one the motor is released. Without a brake lever, use the control type "Current": then only the throttle is checked, and there is no motor brake. After power on or a fault, the throttle works only after throttle and brake were released once.
 
 # ESP32 test module
 

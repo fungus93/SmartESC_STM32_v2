@@ -215,8 +215,12 @@ void vTimerCallback( TimerHandle_t xTimer ){
 #ifdef THROTTLE_ADC_CHANNEL
 	bool wiring_fault = false;
 	if(use_analog_in()){
-		if(!analog_in_ok(temp1) || !analog_in_ok(temp2)){
-			// Broken wire or short: coast until both are plausible and released again
+		// Control types without an analog brake work without a brake lever
+		bool use_brake = config.ctrl_type == ADC_CTRL_TYPE_CURRENT_NOREV_BRAKE_ADC
+				|| config.ctrl_type == ADC_CTRL_TYPE_CURRENT_REV_BUTTON_BRAKE_ADC;
+		if(!use_brake) brake = 0.0;
+		if(!analog_in_ok(temp1) || (use_brake && !analog_in_ok(temp2))){
+			// Broken wire or short: coast until all are plausible and released again
 			wiring_fault = true;
 			armed = false;
 		}else if(pwr == 0.0 && brake == 0.0){
