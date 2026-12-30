@@ -239,11 +239,6 @@ void app_adc_clear_mode(uint8_t mode_bit){
 	dash_status.mode &= ~mode_bit;
 }
 
-void app_adc_speed_mode(uint8_t speed){
-	dash_status.mode &= 0xF8;
-	dash_status.mode |= speed;
-}
-
 uint32_t app_updaterate(){
 	return 2000 / config.update_rate_hz;
 }

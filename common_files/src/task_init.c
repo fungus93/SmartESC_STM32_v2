@@ -48,5 +48,5 @@ void task_init(){
 	app_adc_init_timer();
 	task_cli_init(&main_uart);
 	task_LED_init(&main_uart);  //Bring up the blinky
-	task_PWR_init(&main_uart);  //Manage power button
+	task_PWR_init(&main_uart);  //Hold board power on
 }
