@@ -308,6 +308,9 @@ void VescToSTM_handle_timeout(){
 		}
 	}
 };
+bool VescToSTM_timeout_enabled(){
+	return timeout_enable;
+}
 void VescToSTM_enable_timeout(bool enbale){
 	timeout_enable = enbale;
 }

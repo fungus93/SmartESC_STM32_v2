@@ -31,6 +31,7 @@
 #include "VescCommand.h"
 #include "task_init.h"
 #include "timers.h"
+#include "regular_conversion_manager.h"
 #include <math.h>
 
 dash_status_t dash_status = {.mode=DASH_MODE_SPORT};
@@ -40,17 +41,70 @@ uint32_t app_updaterate();
 
 TimerHandle_t xTimer;
 
-static uint8_t adc1;
-static uint8_t adc2;
+// Throttle and brake, 12 bit (0-4095 = 0-3.3V)
+static volatile uint16_t adc1;
+static volatile uint16_t adc2;
+
+#ifdef THROTTLE_ADC_CHANNEL
+static RegConv_t throttle_conv = {
+	.regADC = ADC1,
+	.channel = THROTTLE_ADC_CHANNEL,
+	.samplingTime = LL_ADC_SAMPLINGTIME_28CYCLES_5
+};
+static RegConv_t brake_conv = {
+	.regADC = ADC1,
+	.channel = BRAKE_ADC_CHANNEL,
+	.samplingTime = LL_ADC_SAMPLINGTIME_28CYCLES_5
+};
+static bool armed = false;	// throttle has been seen released
+
+static bool use_analog_in(void){
+	return appconf.app_to_use == APP_ADC || appconf.app_to_use == APP_ADC_UART;
+}
+
+static bool analog_in_ok(uint16_t val){
+	return val > (uint16_t)(ANALOG_IN_MIN_V / 3.3 * 4095) && val < (uint16_t)(ANALOG_IN_MAX_V / 3.3 * 4095);
+}
+#endif
+
 /**
- * Set throttle and brake from a remote ADC (0-255 = 0-3.3V).
+ * Sample the analog throttle and brake. Must be called from the safety task,
+ * because it shares ADC1 with the voltage and temperature measurement.
+ */
+void app_adc_sample(void){
+#ifdef THROTTLE_ADC_CHANNEL
+	static uint8_t throttle_handle = 255;
+	static uint8_t brake_handle = 255;
+	static uint32_t filter1 = 0;	// value * 16
+	static uint32_t filter2 = 0;
+
+	if(!use_analog_in()) return;
+
+	if(throttle_handle == 255){
+		throttle_handle = RCM_RegisterRegConv(&throttle_conv);
+		brake_handle = RCM_RegisterRegConv(&brake_conv);
+	}
+	// Result is left aligned, 12 bit << 4
+	filter1 += (RCM_ExecRegularConv(throttle_handle) >> 4) - (filter1 >> 4);
+	filter2 += (RCM_ExecRegularConv(brake_handle) >> 4) - (filter2 >> 4);
+	adc1 = filter1 >> 4;
+	adc2 = filter2 >> 4;
+#endif
+}
+
+/**
+ * Set throttle and brake from a remote ADC (0-255 = 0-3.3V). Ignored while the
+ * analog inputs of the board are in use.
  *
- * This is the only place that starts the output timer. When no new values
- * arrive the timeout stops it, and it stays stopped until the next call.
+ * When no new values arrive the timeout stops the output timer, and it stays
+ * stopped until the next call.
  */
 void app_adc_set_adc(uint8_t AD1, uint8_t AD2){
-	adc1 = AD1;
-	adc2 = AD2;
+#ifdef THROTTLE_ADC_CHANNEL
+	if(use_analog_in()) return;
+#endif
+	adc1 = AD1 << 4;
+	adc2 = AD2 << 4;
 	VescToSTM_timeout_reset();
 	if(xTimer!=NULL && xTimerIsTimerActive(xTimer)==pdFALSE){
 		xTimerChangePeriod(xTimer, app_updaterate(), 100); //also starts the timer
@@ -68,11 +122,14 @@ static float decoded_level2 = 0.0;
 
 void vTimerCallback( TimerHandle_t xTimer ){
 	//uint32_t cycles = *DWT_CYCCNT;
-	if(SpeednTorqCtrlM1.SPD->open_loop==true) return;
+	if(SpeednTorqCtrlM1.SPD->open_loop==true){
+#ifdef THROTTLE_ADC_CHANNEL
+		armed = false;
+#endif
+		return;
+	}
 	uint32_t temp1 = adc1;
 	uint32_t temp2 = adc2;
-	temp1 <<= 4;
-	temp2 <<= 4;
 	static uint16_t aver1=0;
 	static uint16_t aver2=0;
 
@@ -155,6 +212,20 @@ void vTimerCallback( TimerHandle_t xTimer ){
 	utils_deadband(&pwr, config.hyst, 1.0);
 	utils_deadband(&brake, config.hyst, 1.0);
 
+#ifdef THROTTLE_ADC_CHANNEL
+	bool wiring_fault = false;
+	if(use_analog_in()){
+		if(!analog_in_ok(temp1) || !analog_in_ok(temp2)){
+			// Broken wire or short: coast until both are plausible and released again
+			wiring_fault = true;
+			armed = false;
+		}else if(pwr == 0.0 && brake == 0.0){
+			armed = true;
+		}
+		if(!armed) pwr = 0.0;	// the brake works without being armed
+	}
+#endif
+
 	// Apply throttle curve
 	pwr = utils_throttle_curve(pwr, config.throttle_exp, config.throttle_exp_brake, config.throttle_exp_mode);
 
@@ -171,8 +242,26 @@ void vTimerCallback( TimerHandle_t xTimer ){
 	}
 
 	if(app_is_output_disabled()){
+#ifdef THROTTLE_ADC_CHANNEL
+		armed = false;
+#endif
 		return;
 	}
+
+#ifdef THROTTLE_ADC_CHANNEL
+	if(use_analog_in()){
+		if(!VescToSTM_timeout_enabled()){	// motor detection is running
+			armed = false;
+			return;
+		}
+		VescToSTM_timeout_reset();
+		if(wiring_fault){
+			pwr_ramp = 0.0;
+			VescToSTM_set_current_rel(0.0);
+			return;
+		}
+	}
+#endif
 
 	// Use the filtered and mapped voltage for control according to the configuration.
 	switch (config.ctrl_type) {
@@ -226,6 +315,9 @@ float app_adc_get_decoded_level2(void) {
 }
 
 void app_adc_stop_output(void) {
+#ifdef THROTTLE_ADC_CHANNEL
+	if(use_analog_in()) return;	// keeps running, needs a released throttle to start again
+#endif
 	if(xTimer!=NULL){
 		xTimerStop(xTimer, 2000);
 	}
@@ -249,9 +341,28 @@ void app_adc_init_timer(){
 	}
 }
 
-void app_timer_update_period(){
+/**
+ * Apply a changed app configuration to the output timer.
+ */
+void app_adc_configure(void){
+	app_adc_init_timer();
+#ifdef THROTTLE_ADC_CHANNEL
+	static bool was_analog = false;
+	armed = false;
+	if(use_analog_in()){
+		was_analog = true;
+		xTimerChangePeriod(xTimer, app_updaterate(), 1000); //also starts the timer
+		return;
+	}
+	if(was_analog){
+		// Without the timer the timeout releases the motor
+		was_analog = false;
+		xTimerStop(xTimer, 1000);
+		return;
+	}
+#endif
 	// Changing the period would start a stopped timer
-	if(xTimer!=NULL && xTimerIsTimerActive(xTimer)!=pdFALSE){
+	if(xTimerIsTimerActive(xTimer)!=pdFALSE){
 		xTimerChangePeriod(xTimer, app_updaterate(), 1000);
 	}
 }

@@ -16,7 +16,7 @@ Avantage over other Xiaomi custom firmwares :
 
 Cons :
 - you loose the ability to monitor M365 BMS for now (work in progress), but don't worry, you still have the voltage ;)
-- the stock M365/G30 display, throttle and brake are not supported (the Xiaomi/Ninebot protocol was removed). Throttle and brake must be sent as VESC packets over UART, for example from an ESP32
+- the stock M365/G30 display, throttle and brake are not supported (the Xiaomi/Ninebot protocol was removed). Send throttle and brake as VESC packets over UART, for example from an ESP32, or wire them to the analog inputs (M365 only, see below)
 - you loose the ability to update firmwares through bluetooth
 - for now, it needs hall sensors (no sensorless mode). [work in progress]
 
@@ -93,6 +93,17 @@ Enable the keyboard control :
 
 You're ready to test your M365 controller with your keyboard !
 
+
+# Analog throttle and brake (M365)
+
+Hall throttle on PA6 (MCU pin 16), hall brake lever on PA7 (MCU pin 17). These are the phase A and B voltage inputs of the board, which this firmware does not use.
+
+1. **Remove R19 and R21 (22k).** They connect the motor phases to these inputs. If they stay, the motor voltage is read as throttle and the motor can run away. Check with a multimeter that there is no 22k path left from PA6 and PA7 to the phase wires. The names come from the V2.1 schematic in `docs`, other board versions can differ.
+2. Leave R34 and R35 (6k to ground) in place. Connect each signal through a 3.3k resistor. This turns 0.8-4.2V into about 0.5-2.7V. Never connect a 5V signal directly.
+3. Supply the throttle and the brake lever from 5V and GND.
+4. In VESC Tool set the app to "ADC" or "ADC and UART", control type "Current No Reverse Brake ADC", and calibrate start and end voltage for both inputs (about 0.7V and 2.6V).
+
+Both inputs must be connected. Below 0.25V or above 3.0V on either one the motor is released. After power on or a fault, the throttle works only after throttle and brake were released once.
 
 # ESP32 test module
 

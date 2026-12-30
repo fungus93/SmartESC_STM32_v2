@@ -65,13 +65,14 @@ void app_set_configuration(app_configuration *conf) {
 
 	utils_truncate_number_int((int*)&appconf.app_adc_conf.update_rate_hz, 1, 200);
 
-	app_timer_update_period();
+	app_adc_configure();
 
 	switch (appconf.app_to_use) {
 		case APP_UART:
 		case APP_ADC:
 		case APP_ADC_UART:
-			// Throttle and brake arrive as VESC packets on either UART
+			// Both UARTs always speak VESC. With an ADC app the throttle and brake come
+			// from the analog inputs if the board has them, else from CAMILO_FROM_DASH
 			task_cli_init(&aux_uart);
 			break;
 		default:
