@@ -142,5 +142,6 @@ Can read it in "VESC Terminal" (or others Serial Terminal)
 # Command available in VESCTool terminal
 
 - help (see all available commands)
+- adc  (M365: shows the throttle and brake voltage and why the throttle does nothing)
 - foc_openloop [current] [erpm]  (Exemple : foc_openloop 10 500)
 - ... (lot of other commands)

@@ -371,6 +371,39 @@ void app_adc_configure(void){
 	}
 }
 
+/**
+ * Terminal command "adc": show the inputs and why the throttle does nothing.
+ */
+void app_adc_print_status(PACKET_STATE_t * phandle){
+#ifdef THROTTLE_ADC_CHANNEL
+	int throttle_mv = adc1 * 3300 / 4095;
+	int brake_mv = adc2 * 3300 / 4095;
+	bool use_brake = config.ctrl_type == ADC_CTRL_TYPE_CURRENT_NOREV_BRAKE_ADC
+			|| config.ctrl_type == ADC_CTRL_TYPE_CURRENT_REV_BUTTON_BRAKE_ADC;
+	const char * reason;
+
+	if(!use_analog_in()) reason = "1 app is not ADC";
+	else if(!analog_in_ok(adc1)) reason = "2 throttle voltage out of range";
+	else if(use_brake && !analog_in_ok(adc2)) reason = "3 brake voltage out of range";
+	else if(pMCI[M1]->pSTM->hFaultOccurred) reason = "4 motor fault";
+	else if(app_is_output_disabled()) reason = "5 output disabled by VESC Tool";
+	else if(!VescToSTM_timeout_enabled()) reason = "6 motor detection active";
+	else if(SpeednTorqCtrlM1.SPD->open_loop) reason = "7 open loop active";
+	else if(!armed) reason = "8 release throttle, or start voltage too low";
+	else if(decoded_level2 > 0 && use_brake) reason = "9 brake pressed";
+	else if(decoded_level < config.hyst) reason = "10 ready, throttle not pressed";
+	else reason = "0 throttle active";
+
+	commands_printf(phandle, "throttle %d mV, brake %d mV", throttle_mv, brake_mv);
+	commands_printf(phandle, "app %d, control type %d, start %d mV, end %d mV", appconf.app_to_use, config.ctrl_type,
+			(int)(config.voltage_start * 1000), (int)(config.voltage_end * 1000));
+	commands_printf(phandle, "level %d %%, fault %d", (int)(decoded_level * 100), pMCI[M1]->pSTM->hFaultOccurred);
+	commands_printf(phandle, "status: %s", reason);
+#else
+	commands_printf(phandle, "This board has no analog inputs");
+#endif
+}
+
 void app_update_dash_status(void){
 	float speed = VescToSTM_get_speed() * DIR_MUL;
 	speed *= (dash_status.mode & DASH_MODE_MPH) ? 2.2369 : 3.6;

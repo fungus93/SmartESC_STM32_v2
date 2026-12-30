@@ -12,6 +12,7 @@
 #include "VescToSTM.h"
 #include "conf_general.h"
 #include "utils.h"
+#include "app.h"
 
 void terminal_top(PACKET_STATE_t * phandle){
     TaskStatus_t * taskStats;
@@ -74,6 +75,9 @@ void terminal_process_string(char *str, PACKET_STATE_t * phandle) {
 		set_music_command(Music_OFF, &bldc_music);
 	}
 #endif
+	else if (strcmp(argv[0], "adc") == 0) {
+		app_adc_print_status(phandle);
+	}
 	else if (strcmp(argv[0], "foc_openloop") == 0) {
 		if (argc == 3) {
 			uint32_t erpm_target = 0;
