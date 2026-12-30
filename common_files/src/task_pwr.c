@@ -30,7 +30,6 @@
 #include <string.h>
 #include "VescCommand.h"
 #include "music.h"
-#include "ninebot.h"
 #include "conf_general.h"
 #include "VescToSTM.h"
 #include "app.h"
@@ -39,7 +38,6 @@
 
 #define EXECUTION_SPEED		40			//every 40 ticks (20ms)
 
-extern m365Answer m365_to_display;
 //extern const uint8_t m365_mode[3];
 uint32_t shutdown_limit = 0;
 
@@ -132,8 +130,8 @@ void task_PWR(void *argument) {
 		switch( getButtonEvent() ){
 			  case NO_PRESS : break ;
 			  case SINGLE_PRESS : {
-				  m365_to_display.light = !m365_to_display.light;
-				  if(m365_to_display.light){
+				  dash_status.light = !dash_status.light;
+				  if(dash_status.light){
 					  task_LED_set_brake_light(BRAKE_LIGHT_ON);
 				  }else{
 					  task_LED_set_brake_light(BRAKE_LIGHT_OFF);
@@ -149,19 +147,19 @@ void task_PWR(void *argument) {
 			  } break ;
 			  case DOUBLE_PRESS : {
 				  uint32_t kmh=0;
-				  switch(m365_to_display.mode){
-				  	case M365_MODE_DRIVE:
-				  		app_adc_speed_mode(M365_MODE_SPORT);
+				  switch(dash_status.mode){
+				  	case DASH_MODE_DRIVE:
+				  		app_adc_speed_mode(DASH_MODE_SPORT);
 						kmh = mc_conf.modes_kmh_limits[2];
 						mc_conf.lo_current_max_scale =  mc_conf.modes_curr_scale[2];
 						break;
-				  	case M365_MODE_SPORT:
-				  		app_adc_speed_mode(M365_MODE_SLOW);
+				  	case DASH_MODE_SPORT:
+				  		app_adc_speed_mode(DASH_MODE_SLOW);
 				  		kmh = mc_conf.modes_kmh_limits[0];
 				  		mc_conf.lo_current_max_scale = mc_conf.modes_curr_scale[0];
 						break;
-				  	case M365_MODE_SLOW:
-				  		app_adc_speed_mode(M365_MODE_DRIVE);
+				  	case DASH_MODE_SLOW:
+				  		app_adc_speed_mode(DASH_MODE_DRIVE);
 				  		kmh = mc_conf.modes_kmh_limits[1];
 				  		mc_conf.lo_current_max_scale = mc_conf.modes_curr_scale[1];
 						break;

@@ -40,7 +40,6 @@
 #include "terminal.h"
 #include "product.h"
 #include "app.h"
-#include "ninebot.h"
 
 
 static void(* volatile send_func)(unsigned char *data, unsigned int len, PACKET_STATE_t * phandle) = 0;
@@ -1149,12 +1148,13 @@ void commands_process_packet(unsigned char *data, unsigned int len,
 					uint8_t send_buffer[PACKET_SIZE(20)];
 					uint8_t * buffer = send_buffer + PACKET_HEADER;
 					buffer[ind++] = packet_id;
-					buffer[ind++] = m365_to_display.mode;
-					buffer[ind++] = m365_to_display.battery;
-					buffer[ind++] = m365_to_display.light;
-					buffer[ind++] = m365_to_display.beep;
-					buffer[ind++] = m365_to_display.speed;
-					buffer[ind++] = m365_to_display.faultcode;
+					app_update_dash_status();
+					buffer[ind++] = dash_status.mode;
+					buffer[ind++] = dash_status.battery;
+					buffer[ind++] = dash_status.light;
+					buffer[ind++] = dash_status.beep;
+					buffer[ind++] = dash_status.speed;
+					buffer[ind++] = dash_status.faultcode;
 					reply_func(send_buffer, ind, phandle);
 
 				} break;

@@ -28,52 +28,34 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "product.h"
-#include "ninebot.h"
 #include "VescCommand.h"
 #include "task_init.h"
 #include "timers.h"
 #include <math.h>
 
-NinebotPack frame;
-
-m365Answer m365_to_display = {.start1=NinebotHeader0, .start2=NinebotHeader1, .len=8, .addr=0x21, .cmd=0x64, .arg=0, .mode=M365_MODE_SPORT};
-
-uint8_t app_connection_timout = 8;
+dash_status_t dash_status = {.mode=DASH_MODE_SPORT};
 
 void vTimerCallback( TimerHandle_t xTimer );
 uint32_t app_updaterate();
 
-TaskHandle_t task_app_handle;
 TimerHandle_t xTimer;
-
-void my_uart_send_data(unsigned char *buf, unsigned int len, port_str * port){
-	if(port->half_duplex){
-		port->uart->Instance->CR1 &= ~USART_CR1_RE;
-		vTaskDelay(1);
-	}
-	HAL_UART_Transmit_DMA(port->uart, buf, len);
-	while(port->uart->hdmatx->State != HAL_DMA_STATE_READY){
-		port->uart->gState = HAL_UART_STATE_READY;
-		vTaskDelay(1);
-	}
-	if(port->half_duplex) port->uart->Instance->CR1 |= USART_CR1_RE;
-}
-
-static uint32_t uart_get_write_pos(port_str * port){
-	return ( ((uint32_t)port->rx_buffer_size - port->uart->hdmarx->Instance->CNDTR) & ((uint32_t)port->rx_buffer_size -1));
-}
 
 static uint8_t adc1;
 static uint8_t adc2;
+/**
+ * Set throttle and brake from a remote ADC (0-255 = 0-3.3V).
+ *
+ * This is the only place that starts the output timer. When no new values
+ * arrive the timeout stops it, and it stays stopped until the next call.
+ */
 void app_adc_set_adc(uint8_t AD1, uint8_t AD2){
-	if(xTimer!=NULL && xTimerIsTimerActive(xTimer)==pdFALSE){
-		xTimerStart(xTimer, 100);
-	}
 	adc1 = AD1;
 	adc2 = AD2;
+	VescToSTM_timeout_reset();
+	if(xTimer!=NULL && xTimerIsTimerActive(xTimer)==pdFALSE){
+		xTimerChangePeriod(xTimer, app_updaterate(), 100); //also starts the timer
+	}
 }
-
-
 
 static float decoded_level = 0.0;
 static float decoded_level2 = 0.0;
@@ -250,27 +232,20 @@ void app_adc_stop_output(void) {
 }
 
 void app_adc_set_mode(uint8_t mode_bit){
-	m365_to_display.mode |= mode_bit;
+	dash_status.mode |= mode_bit;
 }
 
 void app_adc_clear_mode(uint8_t mode_bit){
-	m365_to_display.mode &= ~mode_bit;
+	dash_status.mode &= ~mode_bit;
 }
 
 void app_adc_speed_mode(uint8_t speed){
-	m365_to_display.mode &= 0xF8;
-	m365_to_display.mode |= speed;
+	dash_status.mode &= 0xF8;
+	dash_status.mode |= speed;
 }
 
 uint32_t app_updaterate(){
 	return 2000 / config.update_rate_hz;
-}
-
-void app_check_timer(){
-	if(xTimerIsTimerActive(xTimer)==pdFALSE){
-		xTimerChangePeriod(xTimer, app_updaterate(),100);
-		xTimerStart(xTimer, 100);
-	}
 }
 
 void app_adc_init_timer(){
@@ -280,94 +255,17 @@ void app_adc_init_timer(){
 }
 
 void app_timer_update_period(){
-	xTimerChangePeriod(xTimer, app_updaterate(), 1000);
-}
-
-void task_app(void * argument)
-{
-	uint32_t rd_ptr=0;
-	port_str * port = (port_str*) argument;
-	uint8_t * usart_rx_dma_buffer = pvPortMalloc(port->rx_buffer_size);
-	HAL_UART_MspInit(port->uart);
-	if(port->half_duplex){
-		HAL_HalfDuplex_Init(port->uart);
-	}
-	HAL_UART_Receive_DMA(port->uart, usart_rx_dma_buffer, port->rx_buffer_size);
-	CLEAR_BIT(port->uart->Instance->CR3, USART_CR3_EIE);
-
-	app_adc_init_timer();
-
-	xTimerStart(xTimer, 100);
-
-
-	uint16_t slow_update_cnt=0;
-  /* Infinite loop */
-	for(;;)
-	{
-		while(rd_ptr != uart_get_write_pos(port)) {
-			if(ninebot_parse(usart_rx_dma_buffer[rd_ptr] ,&frame)	==0){
-				//commands_printf(main_uart.phandle, "LEN: %d CMD: %x ARG: %x PAY: %02x %02x %02x %02x", frame.len, frame.cmd, frame.arg, frame.payload[0], frame.payload[1], frame.payload[2], frame.payload[3]);
-				switch(frame.cmd){
-					case 0x64:
-						addCRC((uint8_t*)&m365_to_display, m365_to_display.len+6);
-						my_uart_send_data((uint8_t*)&m365_to_display, sizeof(m365_to_display), port);
-					break;
-					case 0x65:
-						adc1 = frame.payload[1];
-						adc2 = frame.payload[2];
-						VescToSTM_timeout_reset();
-						app_check_timer();
-						//commands_printf(main_uart.phandle, "LEN: %d CMD: %x ARG: %x PAY: %02x %02x %02x %02x", frame.len, frame.cmd, frame.arg, frame.payload[0], frame.payload[1], frame.payload[2], frame.payload[3]);
-					break;
-				}
-			}
-			rd_ptr++;
-			rd_ptr &= ((uint32_t)port->rx_buffer_size - 1);
-		}
-
-		if(slow_update_cnt==0){
-			if(m365_to_display.mode & 0x40){
-				m365_to_display.speed = VescToSTM_get_speed()*2.2369;
-			}else{
-				m365_to_display.speed = VescToSTM_get_speed()*3.6;
-
-			}
-			m365_to_display.speed *= DIR_MUL;
-			int temp = utils_map(VescToSTM_get_battery_level(0), 0, 1, 0, 100);
-			m365_to_display.battery = temp>100?100:temp;
-			m365_to_display.beep=0;
-			m365_to_display.faultcode=pMCI[M1]->pSTM->hFaultOccurred;
-
-		}else{
-			slow_update_cnt++;
-			if(slow_update_cnt==50) slow_update_cnt=0;
-		}
-
-
-		vTaskDelay(10);
-		if(ulTaskNotifyTake(pdTRUE, 10)){
-			xTimerStop(xTimer, 2000);
-			HAL_UART_MspDeInit(port->uart);
-			port->task_handle = NULL;
-			vPortFree(usart_rx_dma_buffer);
-			vTaskDelete(NULL);
-			vTaskDelay(portMAX_DELAY);
-		}
-
+	// Changing the period would start a stopped timer
+	if(xTimer!=NULL && xTimerIsTimerActive(xTimer)!=pdFALSE){
+		xTimerChangePeriod(xTimer, app_updaterate(), 1000);
 	}
 }
 
-void task_app_init(port_str * port){
-	if(port->task_handle == NULL){
-		xTaskCreate(task_app, "APP-ADC", 128, (void*)port, PRIO_BELOW_NORMAL, &port->task_handle);
-	}else{
-		app_timer_update_period();
-	}
-}
-
-void task_app_kill(port_str * port){
-	if(port->task_handle){
-		xTaskNotify(port->task_handle, 0, eIncrement);
-		vTaskDelay(200);
-	}
+void app_update_dash_status(void){
+	float speed = VescToSTM_get_speed() * DIR_MUL;
+	speed *= (dash_status.mode & DASH_MODE_MPH) ? 2.2369 : 3.6;
+	dash_status.speed = (int)speed;
+	dash_status.battery = utils_map(VescToSTM_get_battery_level(0), 0, 1, 0, 96);
+	dash_status.beep = 0;
+	dash_status.faultcode = pMCI[M1]->pSTM->hFaultOccurred;
 }
