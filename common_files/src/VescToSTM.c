@@ -15,7 +15,6 @@
 #include "product.h"
 #include "current_sense.h"
 #include "app.h"
-#include "ninebot.h"
 #include "VescCommand.h"
 
 static float tacho_scale;
@@ -109,10 +108,10 @@ int16_t VescToSTM_Iq_lim_hook(int16_t iq){
 	//Do temperature Iq limit
 	uint16_t temp = NTC_GetAvTemp_d(pMCT[M1]->pTemperatureSensor);
 	if(temp < fp.temp_cut_start){
-		app_adc_set_mode(M365_MODE_TEMP);
+		app_adc_set_mode(DASH_MODE_TEMP);
 		iq = utils_map_int(temp, fp.temp_cut_start, fp.battery_cut_end, 0, iq);
 	}else{
-		app_adc_clear_mode(M365_MODE_TEMP);
+		app_adc_clear_mode(DASH_MODE_TEMP);
 	}
 
 	//Do battery Iq limit

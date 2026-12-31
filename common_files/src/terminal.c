@@ -10,7 +10,6 @@
 #include "music.h"
 #include "stdlib.h"
 #include "VescToSTM.h"
-#include "ninebot.h"
 #include "conf_general.h"
 #include "utils.h"
 
