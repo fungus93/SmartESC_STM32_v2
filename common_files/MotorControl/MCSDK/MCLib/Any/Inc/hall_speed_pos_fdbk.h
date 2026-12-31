@@ -208,6 +208,16 @@ typedef struct
   int16_t speed_fault_reset_cnt;
 
 } HALL_Handle_t;
+
+/* Counters for the terminal command "hall", only with HALL_DIAG_ENABLE */
+typedef struct
+{
+  uint16_t state[8];  /*!< Edges that ended in each hall state (0 and 7 are invalid) */
+  uint16_t skipped;   /*!< Edges that jumped over a hall state */
+  uint16_t reversals; /*!< Direction changes */
+} HALL_Diag_t;
+
+extern HALL_Diag_t HALL_Diag;
 /**
   * @}
   */

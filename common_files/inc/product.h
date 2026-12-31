@@ -79,6 +79,8 @@
 #define APP_USART_TX_DMA												     hdma_usart1_tx
 #define APP_USART_RX_DMA													 hdma_usart1_rx
 
+#define HALL_DIAG_ENABLE	1	//terminal command "hall"
+
 //Analog throttle and brake, used when the app is set to ADC or ADC+UART.
 //These are the phase A/B voltage inputs: R19 (PA6) and R21 (PA7) MUST be removed,
 //otherwise the motor voltage is read as throttle!

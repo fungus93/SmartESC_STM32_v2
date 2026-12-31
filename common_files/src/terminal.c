@@ -13,6 +13,7 @@
 #include "conf_general.h"
 #include "utils.h"
 #include "app.h"
+#include "task_LED.h"
 
 void terminal_top(PACKET_STATE_t * phandle){
     TaskStatus_t * taskStats;
@@ -47,6 +48,25 @@ void terminal_top(PACKET_STATE_t * phandle){
 #if MUSIC_ENABLE
 extern MUSIC_PARAM bldc_music;
 #endif
+
+#if HALL_DIAG_ENABLE
+//Shows the hall signals since the last call and then clears the counters
+static void terminal_hall(PACKET_STATE_t * phandle) {
+	const uint8_t * lut = HALL_M1.lut;
+	const uint16_t * n = HALL_Diag.state;
+
+	commands_printf(phandle, "hall now %d, table %d %d %d %d %d %d %d %d", HALL_read(&HALL_M1),
+			lut[0], lut[1], lut[2], lut[3], lut[4], lut[5], lut[6], lut[7]);
+	commands_printf(phandle, "edges 1-6: %d %d %d %d %d %d", n[1], n[2], n[3], n[4], n[5], n[6]);
+	commands_printf(phandle, "invalid %d, skipped %d, reversals %d", n[0] + n[7], HALL_Diag.skipped, HALL_Diag.reversals);
+	commands_printf(phandle, "faults since start %d, last %d", motor_fault_count, motor_fault_last);
+
+	memset(HALL_Diag.state, 0, sizeof(HALL_Diag.state));
+	HALL_Diag.skipped = 0;
+	HALL_Diag.reversals = 0;
+}
+#endif
+
 void terminal_process_string(char *str, PACKET_STATE_t * phandle) {
 	enum { kMaxArgs = 16 };
 	int argc = 0;
@@ -78,6 +98,11 @@ void terminal_process_string(char *str, PACKET_STATE_t * phandle) {
 	else if (strcmp(argv[0], "adc") == 0) {
 		app_adc_print_status(phandle);
 	}
+#if HALL_DIAG_ENABLE
+	else if (strcmp(argv[0], "hall") == 0) {
+		terminal_hall(phandle);
+	}
+#endif
 	else if (strcmp(argv[0], "foc_openloop") == 0) {
 		if (argc == 3) {
 			uint32_t erpm_target = 0;

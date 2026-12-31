@@ -30,6 +30,9 @@ extern osThreadId_t task_LED_handle;
 
 void task_LED_init();
 
+extern uint16_t motor_fault_last;
+extern uint16_t motor_fault_count;
+
 
 
 

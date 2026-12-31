@@ -59,6 +59,12 @@ void prv_LED_blink(uint32_t speed){
 //#define  MC_BREAK_IN  (uint16_t)(0x0040u)      /**< @brief Error: Emergency input (Over current).*/
 //#define  MC_SW_ERROR  (uint16_t)(0x0080u)      /**< @brief Software Error.*/
 
+//The fault is cleared automatically, so keep it for the terminal command "hall"
+#if HALL_DIAG_ENABLE
+uint16_t motor_fault_last = 0;
+uint16_t motor_fault_count = 0;
+#endif
+
 void task_LED(void * argument)
 {
 	uint32_t last_fault_time=0;
@@ -68,6 +74,10 @@ void task_LED(void * argument)
 	{
 		if(pMCI[M1]->pSTM->hFaultOccurred){
 			if(last_fault != pMCI[M1]->pSTM->hFaultOccurred){
+#if HALL_DIAG_ENABLE
+				motor_fault_last = pMCI[M1]->pSTM->hFaultOccurred;
+				motor_fault_count++;
+#endif
 				last_fault_time = (xTaskGetTickCount() / 2) + mc_conf.m_fault_stop_time_ms;
 			}
 			last_fault = pMCI[M1]->pSTM->hFaultOccurred;
