@@ -92,7 +92,23 @@ void packet_send_packet(unsigned char *send_buffer, unsigned int len, PACKET_STA
 	}
 }
 
+/**
+ * Call this function every millisecond. This is not strictly necessary
+ * if the timeout is unimportant.
+ */
+void packet_timerfunc(void) {
+	/*for (int i = 0;i < PACKET_HANDLERS;i++) {
+		if (m_handler_states[i].rx_timeout) {
+			m_handler_states[i].rx_timeout--;
+		} else {
+			packet_reset(i);
+		}
+	}*/
+}
+
 void packet_process_byte(uint8_t rx_data, PACKET_STATE_t * handle) {
+
+	handle->rx_timeout = PACKET_RX_TIMEOUT;
 
 	unsigned int data_len = handle->rx_write_ptr - handle->rx_read_ptr;
 

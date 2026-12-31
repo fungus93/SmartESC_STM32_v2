@@ -26,7 +26,7 @@
 
 // Settings
 #ifndef PACKET_RX_TIMEOUT
-#define PACKET_RX_TIMEOUT		300	// ms, longer than the gaps between BLE fragments
+#define PACKET_RX_TIMEOUT		1000
 #endif
 
 #ifndef PACKET_HANDLERS
@@ -43,6 +43,7 @@
 typedef struct __PACKET_STATE_t__ PACKET_STATE_t;
 
 struct __PACKET_STATE_t__{
+	volatile unsigned short rx_timeout;
 	void(*send_func)(unsigned char *data, unsigned int len, port_str* port);
 	void(*process_func)(unsigned char *data, unsigned int len, PACKET_STATE_t * phandle);
 	unsigned int rx_read_ptr;
@@ -57,6 +58,7 @@ PACKET_STATE_t * packet_init(void (*s_func)(unsigned char *data, unsigned int le
 		void (*p_func)(unsigned char *data, unsigned int len, PACKET_STATE_t * phandle), port_str * port);
 void packet_reset(PACKET_STATE_t * handle);
 void packet_process_byte(uint8_t rx_data, PACKET_STATE_t * handle);
+void packet_timerfunc(void);
 void packet_send_packet(unsigned char *send_buffer, unsigned int len, PACKET_STATE_t * handle);
 void packet_free(PACKET_STATE_t * handle);
 

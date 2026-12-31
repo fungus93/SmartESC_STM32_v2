@@ -28,10 +28,13 @@
 
 extern osThreadId_t task_LED_handle;
 
-void task_LED_init();
+typedef enum {
+	BRAKE_LIGHT_ON,
+	BRAKE_LIGHT_OFF
+}en_brake;
 
-extern uint16_t motor_fault_last;
-extern uint16_t motor_fault_count;
+void task_LED_init();
+void task_LED_set_brake_light(en_brake mode);
 
 
 

@@ -52,7 +52,6 @@ void VescToSTM_pwm_start(void);
 void VescToSTM_set_minimum_current(float current);
 void VescToSTM_pwm_force(bool force, bool update);
 void VescToSTM_timeout_reset();
-bool VescToSTM_timeout_enabled();
 void VescToSTM_handle_timeout();
 void VescToSTM_set_battery_cut(float start, float end);
 void VescToSTM_set_temp_cut(float start, float end);

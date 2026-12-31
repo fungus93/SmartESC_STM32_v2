@@ -42,7 +42,6 @@
 #include "music.h"
 #include "current_sense.h"
 #include "VescToSTM.h"
-#include "app.h"
 
 /* USER CODE BEGIN Includes */
 
@@ -979,7 +978,6 @@ void StartSafetyTask(void const * argument)
     /* delay of 500us */
     vTaskDelay(1);
     TSK_SafetyTask();
-    app_adc_sample();
     task_PWR(NULL);
   }
   /* USER CODE END SF task 1 */

@@ -29,7 +29,6 @@
 /* Includes ------------------------------------------------------------------*/
 #include "regular_conversion_manager.h"
 #include "mc_config.h"
-#include "product.h"
 
 /** @addtogroup MCSDK
   * @{
@@ -97,11 +96,7 @@ typedef struct
   *
   * Defined to 4 here.
   */
-#ifdef THROTTLE_ADC_CHANNEL
-#define RCM_MAX_CONV  4
-#else
 #define RCM_MAX_CONV  2
-#endif
 
 /* Global variables ----------------------------------------------------------*/
 

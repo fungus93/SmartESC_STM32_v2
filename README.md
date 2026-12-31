@@ -16,11 +16,11 @@ Avantage over other Xiaomi custom firmwares :
 
 Cons :
 - you loose the ability to monitor M365 BMS for now (work in progress), but don't worry, you still have the voltage ;)
-- the stock M365/G30 display, throttle and brake are not supported (the Xiaomi/Ninebot protocol was removed). Send throttle and brake as VESC packets over UART, for example from an ESP32, or wire them to the analog inputs (M365 only, see below)
 - you loose the ability to update firmwares through bluetooth
 - for now, it needs hall sensors (no sensorless mode). [work in progress]
 
 It can interface :
+- the stock M365/G30 display
 - VESCTool through VESC interface on the BMS UART (full duplex UART).
 
 Nota : this firmware is in beta. 
@@ -94,26 +94,6 @@ Enable the keyboard control :
 You're ready to test your M365 controller with your keyboard !
 
 
-# Bluetooth
-
-VESC Tool on a phone only finds BLE modules with the Nordic UART service (UUID `6e400001-b5a3-f393-e0a9-e50e24dcca9e`): an nRF51/nRF52 module with VESC firmware, or an ESP32 running a BLE to UART bridge with that service, see [ble-bridge-esp32-c3](/ble-bridge-esp32-c3) for the ESP32-C3 Super Mini. **HM-10, AT-09, BT05 and similar (service FFE0) and HC-05/HC-06 do not work with it.**
-
-- Module UART: 115200 baud, 8N1, 3.3V level (same as "UART baudrate" in the app settings, General page).
-- M365: use the BMS connector. Module TX to R (PB11), module RX to T (PB10), and GND. Do not use the single wire UART of the dash connector.
-- Supply the module from a permanent 5V or 3.3V, matching the module. The rear light wire of the BMS connector is switched off by this firmware.
-- Only one device can use this UART. Disconnect the BMS and the USB serial adapter.
-
-# Analog throttle and brake (M365)
-
-Hall throttle on PA6 (MCU pin 16), hall brake lever on PA7 (MCU pin 17). These are the phase A and B voltage inputs of the board, which this firmware does not use.
-
-1. **Remove R19 and R21 (22k).** They connect the motor phases to these inputs. If they stay, the motor voltage is read as throttle and the motor can run away. Check with a multimeter that there is no 22k path left from PA6 and PA7 to the phase wires. The names come from the V2.1 schematic in `docs`, other board versions can differ.
-2. Leave R34 and R35 (6k to ground) in place. Connect each signal through a 3.3k resistor. This turns 0.8-4.2V into about 0.5-2.7V. Never connect a 5V signal directly.
-3. Supply the throttle and the brake lever from 5V and GND.
-4. In VESC Tool set the app to "ADC" or "ADC and UART", control type "Current No Reverse Brake ADC", and calibrate start and end voltage for both inputs (about 0.7V and 2.6V).
-
-Both inputs must be connected. Below 0.25V or above 3.0V on either one the motor is released. Without a brake lever, use the control type "Current": then only the throttle is checked, and there is no motor brake. After power on or a fault, the throttle works only after throttle and brake were released once.
-
 # ESP32 test module
 
 M365 connections :
@@ -142,7 +122,5 @@ Can read it in "VESC Terminal" (or others Serial Terminal)
 # Command available in VESCTool terminal
 
 - help (see all available commands)
-- adc  (M365: shows the throttle and brake voltage and why the throttle does nothing)
-- hall  (M365: hall sensor counters since the last call, and the last motor fault)
 - foc_openloop [current] [erpm]  (Exemple : foc_openloop 10 500)
 - ... (lot of other commands)

@@ -28,88 +28,52 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "product.h"
+#include "ninebot.h"
 #include "VescCommand.h"
 #include "task_init.h"
 #include "timers.h"
-#include "regular_conversion_manager.h"
 #include <math.h>
 
-dash_status_t dash_status = {.mode=DASH_MODE_SPORT};
+NinebotPack frame;
+
+m365Answer m365_to_display = {.start1=NinebotHeader0, .start2=NinebotHeader1, .len=8, .addr=0x21, .cmd=0x64, .arg=0, .mode=M365_MODE_SPORT};
+
+uint8_t app_connection_timout = 8;
 
 void vTimerCallback( TimerHandle_t xTimer );
 uint32_t app_updaterate();
 
+TaskHandle_t task_app_handle;
 TimerHandle_t xTimer;
 
-// Throttle and brake, 12 bit (0-4095 = 0-3.3V)
-static volatile uint16_t adc1;
-static volatile uint16_t adc2;
-
-#ifdef THROTTLE_ADC_CHANNEL
-static RegConv_t throttle_conv = {
-	.regADC = ADC1,
-	.channel = THROTTLE_ADC_CHANNEL,
-	.samplingTime = LL_ADC_SAMPLINGTIME_28CYCLES_5
-};
-static RegConv_t brake_conv = {
-	.regADC = ADC1,
-	.channel = BRAKE_ADC_CHANNEL,
-	.samplingTime = LL_ADC_SAMPLINGTIME_28CYCLES_5
-};
-static bool armed = false;	// throttle has been seen released
-
-static bool use_analog_in(void){
-	return appconf.app_to_use == APP_ADC || appconf.app_to_use == APP_ADC_UART;
-}
-
-static bool analog_in_ok(uint16_t val){
-	return val > (uint16_t)(ANALOG_IN_MIN_V / 3.3 * 4095) && val < (uint16_t)(ANALOG_IN_MAX_V / 3.3 * 4095);
-}
-#endif
-
-/**
- * Sample the analog throttle and brake. Must be called from the safety task,
- * because it shares ADC1 with the voltage and temperature measurement.
- */
-void app_adc_sample(void){
-#ifdef THROTTLE_ADC_CHANNEL
-	static uint8_t throttle_handle = 255;
-	static uint8_t brake_handle = 255;
-	static uint32_t filter1 = 0;	// value * 16
-	static uint32_t filter2 = 0;
-
-	if(!use_analog_in()) return;
-
-	if(throttle_handle == 255){
-		throttle_handle = RCM_RegisterRegConv(&throttle_conv);
-		brake_handle = RCM_RegisterRegConv(&brake_conv);
+void my_uart_send_data(unsigned char *buf, unsigned int len, port_str * port){
+	if(port->half_duplex){
+		port->uart->Instance->CR1 &= ~USART_CR1_RE;
+		vTaskDelay(1);
 	}
-	// Result is left aligned, 12 bit << 4
-	filter1 += (RCM_ExecRegularConv(throttle_handle) >> 4) - (filter1 >> 4);
-	filter2 += (RCM_ExecRegularConv(brake_handle) >> 4) - (filter2 >> 4);
-	adc1 = filter1 >> 4;
-	adc2 = filter2 >> 4;
-#endif
+	HAL_UART_Transmit_DMA(port->uart, buf, len);
+	while(port->uart->hdmatx->State != HAL_DMA_STATE_READY){
+		port->uart->gState = HAL_UART_STATE_READY;
+		vTaskDelay(1);
+	}
+	if(port->half_duplex) port->uart->Instance->CR1 |= USART_CR1_RE;
 }
 
-/**
- * Set throttle and brake from a remote ADC (0-255 = 0-3.3V). Ignored while the
- * analog inputs of the board are in use.
- *
- * When no new values arrive the timeout stops the output timer, and it stays
- * stopped until the next call.
- */
+static uint32_t uart_get_write_pos(port_str * port){
+	return ( ((uint32_t)port->rx_buffer_size - port->uart->hdmarx->Instance->CNDTR) & ((uint32_t)port->rx_buffer_size -1));
+}
+
+static uint8_t adc1;
+static uint8_t adc2;
 void app_adc_set_adc(uint8_t AD1, uint8_t AD2){
-#ifdef THROTTLE_ADC_CHANNEL
-	if(use_analog_in()) return;
-#endif
-	adc1 = AD1 << 4;
-	adc2 = AD2 << 4;
-	VescToSTM_timeout_reset();
 	if(xTimer!=NULL && xTimerIsTimerActive(xTimer)==pdFALSE){
-		xTimerChangePeriod(xTimer, app_updaterate(), 100); //also starts the timer
+		xTimerStart(xTimer, 100);
 	}
+	adc1 = AD1;
+	adc2 = AD2;
 }
+
+
 
 static float decoded_level = 0.0;
 static float decoded_level2 = 0.0;
@@ -122,14 +86,11 @@ static float decoded_level2 = 0.0;
 
 void vTimerCallback( TimerHandle_t xTimer ){
 	//uint32_t cycles = *DWT_CYCCNT;
-	if(SpeednTorqCtrlM1.SPD->open_loop==true){
-#ifdef THROTTLE_ADC_CHANNEL
-		armed = false;
-#endif
-		return;
-	}
+	if(SpeednTorqCtrlM1.SPD->open_loop==true) return;
 	uint32_t temp1 = adc1;
 	uint32_t temp2 = adc2;
+	temp1 <<= 4;
+	temp2 <<= 4;
 	static uint16_t aver1=0;
 	static uint16_t aver2=0;
 
@@ -212,24 +173,6 @@ void vTimerCallback( TimerHandle_t xTimer ){
 	utils_deadband(&pwr, config.hyst, 1.0);
 	utils_deadband(&brake, config.hyst, 1.0);
 
-#ifdef THROTTLE_ADC_CHANNEL
-	bool wiring_fault = false;
-	if(use_analog_in()){
-		// Control types without an analog brake work without a brake lever
-		bool use_brake = config.ctrl_type == ADC_CTRL_TYPE_CURRENT_NOREV_BRAKE_ADC
-				|| config.ctrl_type == ADC_CTRL_TYPE_CURRENT_REV_BUTTON_BRAKE_ADC;
-		if(!use_brake) brake = 0.0;
-		if(!analog_in_ok(temp1) || (use_brake && !analog_in_ok(temp2))){
-			// Broken wire or short: coast until all are plausible and released again
-			wiring_fault = true;
-			armed = false;
-		}else if(pwr == 0.0 && brake == 0.0){
-			armed = true;
-		}
-		if(!armed) pwr = 0.0;	// the brake works without being armed
-	}
-#endif
-
 	// Apply throttle curve
 	pwr = utils_throttle_curve(pwr, config.throttle_exp, config.throttle_exp_brake, config.throttle_exp_mode);
 
@@ -246,26 +189,8 @@ void vTimerCallback( TimerHandle_t xTimer ){
 	}
 
 	if(app_is_output_disabled()){
-#ifdef THROTTLE_ADC_CHANNEL
-		armed = false;
-#endif
 		return;
 	}
-
-#ifdef THROTTLE_ADC_CHANNEL
-	if(use_analog_in()){
-		if(!VescToSTM_timeout_enabled()){	// motor detection is running
-			armed = false;
-			return;
-		}
-		VescToSTM_timeout_reset();
-		if(wiring_fault){
-			pwr_ramp = 0.0;
-			VescToSTM_set_current_rel(0.0);
-			return;
-		}
-	}
-#endif
 
 	// Use the filtered and mapped voltage for control according to the configuration.
 	switch (config.ctrl_type) {
@@ -319,24 +244,33 @@ float app_adc_get_decoded_level2(void) {
 }
 
 void app_adc_stop_output(void) {
-#ifdef THROTTLE_ADC_CHANNEL
-	if(use_analog_in()) return;	// keeps running, needs a released throttle to start again
-#endif
 	if(xTimer!=NULL){
 		xTimerStop(xTimer, 2000);
 	}
 }
 
 void app_adc_set_mode(uint8_t mode_bit){
-	dash_status.mode |= mode_bit;
+	m365_to_display.mode |= mode_bit;
 }
 
 void app_adc_clear_mode(uint8_t mode_bit){
-	dash_status.mode &= ~mode_bit;
+	m365_to_display.mode &= ~mode_bit;
+}
+
+void app_adc_speed_mode(uint8_t speed){
+	m365_to_display.mode &= 0xF8;
+	m365_to_display.mode |= speed;
 }
 
 uint32_t app_updaterate(){
 	return 2000 / config.update_rate_hz;
+}
+
+void app_check_timer(){
+	if(xTimerIsTimerActive(xTimer)==pdFALSE){
+		xTimerChangePeriod(xTimer, app_updaterate(),100);
+		xTimerStart(xTimer, 100);
+	}
 }
 
 void app_adc_init_timer(){
@@ -345,70 +279,95 @@ void app_adc_init_timer(){
 	}
 }
 
-/**
- * Apply a changed app configuration to the output timer.
- */
-void app_adc_configure(void){
+void app_timer_update_period(){
+	xTimerChangePeriod(xTimer, app_updaterate(), 1000);
+}
+
+void task_app(void * argument)
+{
+	uint32_t rd_ptr=0;
+	port_str * port = (port_str*) argument;
+	uint8_t * usart_rx_dma_buffer = pvPortMalloc(port->rx_buffer_size);
+	HAL_UART_MspInit(port->uart);
+	if(port->half_duplex){
+		HAL_HalfDuplex_Init(port->uart);
+	}
+	HAL_UART_Receive_DMA(port->uart, usart_rx_dma_buffer, port->rx_buffer_size);
+	CLEAR_BIT(port->uart->Instance->CR3, USART_CR3_EIE);
+
 	app_adc_init_timer();
-#ifdef THROTTLE_ADC_CHANNEL
-	static bool was_analog = false;
-	armed = false;
-	if(use_analog_in()){
-		was_analog = true;
-		xTimerChangePeriod(xTimer, app_updaterate(), 1000); //also starts the timer
-		return;
-	}
-	if(was_analog){
-		// Without the timer the timeout releases the motor
-		was_analog = false;
-		xTimerStop(xTimer, 1000);
-		return;
-	}
-#endif
-	// Changing the period would start a stopped timer
-	if(xTimerIsTimerActive(xTimer)!=pdFALSE){
-		xTimerChangePeriod(xTimer, app_updaterate(), 1000);
+
+	xTimerStart(xTimer, 100);
+
+
+	uint16_t slow_update_cnt=0;
+  /* Infinite loop */
+	for(;;)
+	{
+		while(rd_ptr != uart_get_write_pos(port)) {
+			if(ninebot_parse(usart_rx_dma_buffer[rd_ptr] ,&frame)	==0){
+				//commands_printf(main_uart.phandle, "LEN: %d CMD: %x ARG: %x PAY: %02x %02x %02x %02x", frame.len, frame.cmd, frame.arg, frame.payload[0], frame.payload[1], frame.payload[2], frame.payload[3]);
+				switch(frame.cmd){
+					case 0x64:
+						addCRC((uint8_t*)&m365_to_display, m365_to_display.len+6);
+						my_uart_send_data((uint8_t*)&m365_to_display, sizeof(m365_to_display), port);
+					break;
+					case 0x65:
+						adc1 = frame.payload[1];
+						adc2 = frame.payload[2];
+						VescToSTM_timeout_reset();
+						app_check_timer();
+						//commands_printf(main_uart.phandle, "LEN: %d CMD: %x ARG: %x PAY: %02x %02x %02x %02x", frame.len, frame.cmd, frame.arg, frame.payload[0], frame.payload[1], frame.payload[2], frame.payload[3]);
+					break;
+				}
+			}
+			rd_ptr++;
+			rd_ptr &= ((uint32_t)port->rx_buffer_size - 1);
+		}
+
+		if(slow_update_cnt==0){
+			if(m365_to_display.mode & 0x40){
+				m365_to_display.speed = VescToSTM_get_speed()*2.2369;
+			}else{
+				m365_to_display.speed = VescToSTM_get_speed()*3.6;
+
+			}
+			m365_to_display.speed *= DIR_MUL;
+			int temp = utils_map(VescToSTM_get_battery_level(0), 0, 1, 0, 100);
+			m365_to_display.battery = temp>100?100:temp;
+			m365_to_display.beep=0;
+			m365_to_display.faultcode=pMCI[M1]->pSTM->hFaultOccurred;
+
+		}else{
+			slow_update_cnt++;
+			if(slow_update_cnt==50) slow_update_cnt=0;
+		}
+
+
+		vTaskDelay(10);
+		if(ulTaskNotifyTake(pdTRUE, 10)){
+			xTimerStop(xTimer, 2000);
+			HAL_UART_MspDeInit(port->uart);
+			port->task_handle = NULL;
+			vPortFree(usart_rx_dma_buffer);
+			vTaskDelete(NULL);
+			vTaskDelay(portMAX_DELAY);
+		}
+
 	}
 }
 
-/**
- * Terminal command "adc": show the inputs and why the throttle does nothing.
- */
-void app_adc_print_status(PACKET_STATE_t * phandle){
-#ifdef THROTTLE_ADC_CHANNEL
-	int throttle_mv = adc1 * 3300 / 4095;
-	int brake_mv = adc2 * 3300 / 4095;
-	bool use_brake = config.ctrl_type == ADC_CTRL_TYPE_CURRENT_NOREV_BRAKE_ADC
-			|| config.ctrl_type == ADC_CTRL_TYPE_CURRENT_REV_BUTTON_BRAKE_ADC;
-	const char * reason;
-
-	if(!use_analog_in()) reason = "1 app is not ADC";
-	else if(!analog_in_ok(adc1)) reason = "2 throttle voltage out of range";
-	else if(use_brake && !analog_in_ok(adc2)) reason = "3 brake voltage out of range";
-	else if(pMCI[M1]->pSTM->hFaultOccurred) reason = "4 motor fault";
-	else if(app_is_output_disabled()) reason = "5 output disabled by VESC Tool";
-	else if(!VescToSTM_timeout_enabled()) reason = "6 motor detection active";
-	else if(SpeednTorqCtrlM1.SPD->open_loop) reason = "7 open loop active";
-	else if(!armed) reason = "8 release throttle, or start voltage too low";
-	else if(decoded_level2 > 0 && use_brake) reason = "9 brake pressed";
-	else if(decoded_level < config.hyst) reason = "10 ready, throttle not pressed";
-	else reason = "0 throttle active";
-
-	commands_printf(phandle, "throttle %d mV, brake %d mV", throttle_mv, brake_mv);
-	commands_printf(phandle, "app %d, control type %d, start %d mV, end %d mV", appconf.app_to_use, config.ctrl_type,
-			(int)(config.voltage_start * 1000), (int)(config.voltage_end * 1000));
-	commands_printf(phandle, "level %d %%, fault %d", (int)(decoded_level * 100), pMCI[M1]->pSTM->hFaultOccurred);
-	commands_printf(phandle, "status: %s", reason);
-#else
-	commands_printf(phandle, "This board has no analog inputs");
-#endif
+void task_app_init(port_str * port){
+	if(port->task_handle == NULL){
+		xTaskCreate(task_app, "APP-ADC", 128, (void*)port, PRIO_BELOW_NORMAL, &port->task_handle);
+	}else{
+		app_timer_update_period();
+	}
 }
 
-void app_update_dash_status(void){
-	float speed = VescToSTM_get_speed() * DIR_MUL;
-	speed *= (dash_status.mode & DASH_MODE_MPH) ? 2.2369 : 3.6;
-	dash_status.speed = (int)speed;
-	dash_status.battery = utils_map(VescToSTM_get_battery_level(0), 0, 1, 0, 96);
-	dash_status.beep = 0;
-	dash_status.faultcode = pMCI[M1]->pSTM->hFaultOccurred;
+void task_app_kill(port_str * port){
+	if(port->task_handle){
+		xTaskNotify(port->task_handle, 0, eIncrement);
+		vTaskDelay(200);
+	}
 }

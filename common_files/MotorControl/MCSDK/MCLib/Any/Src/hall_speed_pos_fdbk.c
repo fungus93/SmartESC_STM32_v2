@@ -26,13 +26,6 @@
 #include <stdlib.h>
 #include "product.h"
 
-#if HALL_DIAG_ENABLE
-HALL_Diag_t HALL_Diag;
-#define HALL_DIAG(x) (HALL_Diag.x++)
-#else
-#define HALL_DIAG(x)
-#endif
-
 /** @addtogroup MCSDK
   * @{
   */
@@ -415,7 +408,6 @@ __weak void * HALL_TIMx_CC_IRQHandler( void * pHandleVoid )
     PrevDirection = pHandle->Direction;
 
     pHandle->HallState  = HALL_read(pHandle);
-    HALL_DIAG(state[pHandle->HallState]);
 
     if(pHandle->HallState == 0 || pHandle->HallState == 7){
     	pHandle->_Super.bSpeedErrorNumber++;
@@ -430,8 +422,6 @@ __weak void * HALL_TIMx_CC_IRQHandler( void * pHandleVoid )
 		} else if (diff < -100) {
 			diff += 255;
 		}
-
-		if(abs(diff) > 64){ HALL_DIAG(skipped); }	//one state is 60 degrees = 42
 
 		if(diff){
 			if(diff >= 0){
@@ -456,7 +446,6 @@ __weak void * HALL_TIMx_CC_IRQHandler( void * pHandleVoid )
        computed speed close to the infinite, and bring instability. */
     if (pHandle->Direction != PrevDirection)
     {
-        HALL_DIAG(reversals);
 //    	pHandle->BufferFilled = 0;
 //    	pHandle->SpeedFIFOIdx = 0;
 

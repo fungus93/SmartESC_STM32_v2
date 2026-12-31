@@ -34,6 +34,7 @@
 #include "VescToSTM.h"
 #include "product.h"
 #include "app.h"
+#include "ninebot.h"
 #include "utils.h"
 
 
@@ -44,12 +45,9 @@ void putbuffer(unsigned char *buf, unsigned int len, port_str * port){
 	}
 	HAL_UART_Transmit_DMA(port->uart, buf, len);
 	while(port->uart->hdmatx->State != HAL_DMA_STATE_READY){
+		port->uart->gState = HAL_UART_STATE_READY;
 		vTaskDelay(1);
 	}
-	// The UART interrupt is not used, so nothing else resets this state. Must not
-	// depend on the loop above: when this task was preempted until the transfer was
-	// done, the port stayed busy and never sent anything again.
-	port->uart->gState = HAL_UART_STATE_READY;
 	if(port->half_duplex) port->uart->Instance->CR1 |= USART_CR1_RE;
 }
 
@@ -68,7 +66,6 @@ static uint32_t uart_get_write_pos(port_str * port){
 void task_cli(void * argument)
 {
 	uint32_t rd_ptr=0;
-	uint32_t last_rx=0;
 	port_str * port = (port_str*) argument;
 	uint8_t * usart_rx_dma_buffer = pvPortMalloc(port->rx_buffer_size);
 	HAL_UART_MspInit(port->uart);
@@ -82,19 +79,14 @@ void task_cli(void * argument)
 
 	VescToSTM_set_brake_rel_int(0);
 
+	app_check_timer();
+
+	uint16_t slow_update_cnt=0;
+
   /* Infinite loop */
 	for(;;)
 	{
 		/* `#START TASK_LOOP_CODE` */
-		if(rd_ptr != uart_get_write_pos(port)){
-			// Drop an incomplete packet after a pause. Otherwise noise (e.g. from a
-			// Bluetooth module powering up) that looks like a packet header swallows
-			// up to 512 bytes of the following valid packets.
-			if((xTaskGetTickCount() - last_rx) > MS_TO_TICKS(PACKET_RX_TIMEOUT)){
-				packet_reset(port->phandle);
-			}
-			last_rx = xTaskGetTickCount();
-		}
 		while(rd_ptr != uart_get_write_pos(port)) {
 			packet_process_byte(usart_rx_dma_buffer[rd_ptr], port->phandle);
 			rd_ptr++;
@@ -104,6 +96,27 @@ void task_cli(void * argument)
 		send_sample(port->phandle);
 		send_position(port->phandle);
 		VescToSTM_handle_timeout();
+
+		if(appconf.app_to_use == APP_ADC_UART){
+			app_check_timer();
+
+			if(slow_update_cnt==0){
+				if(m365_to_display.mode & 0x40){
+					m365_to_display.speed = VescToSTM_get_speed()*2.2369;
+				}else{
+					m365_to_display.speed = VescToSTM_get_speed()*3.6;
+
+				}
+				m365_to_display.speed *= DIR_MUL;
+				m365_to_display.battery = utils_map(VescToSTM_get_battery_level(0), 0, 1, 0, 96);
+				m365_to_display.beep=0;
+				m365_to_display.faultcode=pMCI[M1]->pSTM->hFaultOccurred;
+
+			}else{
+				slow_update_cnt++;
+				if(slow_update_cnt==100) slow_update_cnt=0;
+			}
+		}
 
 		if(ulTaskNotifyTake(pdTRUE, 1)){
 			if(appconf.app_to_use == APP_ADC_UART){

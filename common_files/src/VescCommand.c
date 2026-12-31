@@ -40,6 +40,7 @@
 #include "terminal.h"
 #include "product.h"
 #include "app.h"
+#include "ninebot.h"
 
 
 static void(* volatile send_func)(unsigned char *data, unsigned int len, PACKET_STATE_t * phandle) = 0;
@@ -516,9 +517,8 @@ void commands_process_packet(unsigned char *data, unsigned int len,
 						vTaskDelay(pdMS_TO_TICKS(200));
 
 						int32_t ind = 0;
-						uint8_t send_buffer[PACKET_SIZE(1)];
-						uint8_t * buffer = send_buffer + PACKET_HEADER;
-						buffer[ind++] = packet_id;
+						uint8_t send_buffer[50];
+						send_buffer[ind++] = packet_id;
 						reply_func(send_buffer, ind, phandle);
 					} else {
 						commands_printf(phandle, "Warning: Could not set appconf due to wrong signature");
@@ -1149,13 +1149,12 @@ void commands_process_packet(unsigned char *data, unsigned int len,
 					uint8_t send_buffer[PACKET_SIZE(20)];
 					uint8_t * buffer = send_buffer + PACKET_HEADER;
 					buffer[ind++] = packet_id;
-					app_update_dash_status();
-					buffer[ind++] = dash_status.mode;
-					buffer[ind++] = dash_status.battery;
-					buffer[ind++] = 0; // light, not supported
-					buffer[ind++] = dash_status.beep;
-					buffer[ind++] = dash_status.speed;
-					buffer[ind++] = dash_status.faultcode;
+					buffer[ind++] = m365_to_display.mode;
+					buffer[ind++] = m365_to_display.battery;
+					buffer[ind++] = m365_to_display.light;
+					buffer[ind++] = m365_to_display.beep;
+					buffer[ind++] = m365_to_display.speed;
+					buffer[ind++] = m365_to_display.faultcode;
 					reply_func(send_buffer, ind, phandle);
 
 				} break;
