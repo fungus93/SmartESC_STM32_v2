@@ -103,6 +103,12 @@ bool VescToSTM_overspeed(){
 	}
 }
 
+static void update_motor_voltage(void){
+	int32_t erpm = VescToSTM_get_erpm_fast()*2;
+	float rad_s = erpm * ((2.0 * M_PI) / 60.0);
+	motor_voltage = rad_s * mc_conf.foc_motor_flux_linkage;
+}
+
 int16_t VescToSTM_Iq_lim_hook(int16_t iq){
 
 	//Do temperature Iq limit
@@ -134,9 +140,7 @@ int16_t VescToSTM_Iq_lim_hook(int16_t iq){
 	//Do PWM off feature
 	if(fp.minimum_current>0 && pMCI[M1]->pSTM->hFaultOccurred == 0){
 		if(pwm_force == false && abs(iq) <= fp.minimum_current && abs(FW_M1.AvVolt_qd.q) < MIN_DUTY_PWM){
-			int32_t erpm = VescToSTM_get_erpm_fast()*2;
-			float rad_s = erpm * ((2.0 * M_PI) / 60.0);
-			motor_voltage = rad_s * mc_conf.foc_motor_flux_linkage;
+			update_motor_voltage();
 			if(VescToSTM_overspeed()==false){
 				VescToSTM_pwm_stop();
 			}
@@ -332,6 +336,8 @@ void VescToSTM_pwm_stop(void){
 
 void VescToSTM_pwm_start(void){
 	if(PWM_Handle_M1._Super.PWM_off){
+		//The value can be old after a fault, starting with it at speed causes a high current
+		update_motor_voltage();
 		float fVd = 32768.0 / VescToSTM_get_bus_voltage() * motor_voltage;
 		utils_truncate_number(&fVd, -32767, 32767);
 		PIDIqHandle_M1.wIntegralTerm = fVd * TF_KIDIV;
