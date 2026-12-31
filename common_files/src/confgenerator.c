@@ -930,7 +930,7 @@ void confgenerator_set_defaults_mcconf(mc_configuration *mcconf) {
 
 	// Current controller
 //	float cc_startup_boost_duty;
-//	float cc_min_current;
+	mcconf->cc_min_current = MCCONF_CC_MIN_CURRENT;	//0 keeps the PWM on when the throttle is released
 //	float cc_gain;
 //	float cc_ramp_step_max;
 

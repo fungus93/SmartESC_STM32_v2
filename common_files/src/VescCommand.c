@@ -188,9 +188,8 @@ void send_sample(PACKET_STATE_t * phandle){
 			vPortFree(samples.m_v0_samples);
 			vPortFree(samples.m_v1_samples);
 			vPortFree(samples.m_v2_samples);
-			VescToSTM_pwm_force(false, true);
-
 #endif
+			VescToSTM_pwm_force(false, true);
 			samples.phandle = NULL;
 			samples.n_samp = 0;
 			samples.index = 0;

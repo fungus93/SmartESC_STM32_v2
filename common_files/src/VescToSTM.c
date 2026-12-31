@@ -301,6 +301,9 @@ void VescToSTM_handle_timeout(){
 	}
 	if(appconf.timeout_msec){
 		if((xTaskGetTickCount() - last_reset) > (appconf.timeout_msec*2)){
+			if(VescToSTM_mode == STM_STATE_OPENLOOP){
+				pwm_force = false; //end of the terminal command foc_openloop
+			}
 			VescToSTM_set_brake(appconf.timeout_brake_current*1000);
 			app_adc_stop_output();
 			last_reset = xTaskGetTickCount();
