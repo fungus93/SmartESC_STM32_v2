@@ -103,12 +103,6 @@ bool VescToSTM_overspeed(){
 	}
 }
 
-static void update_motor_voltage(void){
-	int32_t erpm = VescToSTM_get_erpm_fast()*2;
-	float rad_s = erpm * ((2.0 * M_PI) / 60.0);
-	motor_voltage = rad_s * mc_conf.foc_motor_flux_linkage;
-}
-
 int16_t VescToSTM_Iq_lim_hook(int16_t iq){
 
 	//Do temperature Iq limit
@@ -140,7 +134,9 @@ int16_t VescToSTM_Iq_lim_hook(int16_t iq){
 	//Do PWM off feature
 	if(fp.minimum_current>0 && pMCI[M1]->pSTM->hFaultOccurred == 0){
 		if(pwm_force == false && abs(iq) <= fp.minimum_current && abs(FW_M1.AvVolt_qd.q) < MIN_DUTY_PWM){
-			update_motor_voltage();
+			int32_t erpm = VescToSTM_get_erpm_fast()*2;
+			float rad_s = erpm * ((2.0 * M_PI) / 60.0);
+			motor_voltage = rad_s * mc_conf.foc_motor_flux_linkage;
 			if(VescToSTM_overspeed()==false){
 				VescToSTM_pwm_stop();
 			}
@@ -305,9 +301,6 @@ void VescToSTM_handle_timeout(){
 	}
 	if(appconf.timeout_msec){
 		if((xTaskGetTickCount() - last_reset) > (appconf.timeout_msec*2)){
-			if(VescToSTM_mode == STM_STATE_OPENLOOP){
-				pwm_force = false; //end of the terminal command foc_openloop
-			}
 			VescToSTM_set_brake(appconf.timeout_brake_current*1000);
 			app_adc_stop_output();
 			last_reset = xTaskGetTickCount();
@@ -336,8 +329,6 @@ void VescToSTM_pwm_stop(void){
 
 void VescToSTM_pwm_start(void){
 	if(PWM_Handle_M1._Super.PWM_off){
-		//The value can be old after a fault, starting with it at speed causes a high current
-		update_motor_voltage();
 		float fVd = 32768.0 / VescToSTM_get_bus_voltage() * motor_voltage;
 		utils_truncate_number(&fVd, -32767, 32767);
 		PIDIqHandle_M1.wIntegralTerm = fVd * TF_KIDIV;
@@ -345,13 +336,7 @@ void VescToSTM_pwm_start(void){
 		HALL_M1._Super.hElAngle = HALL_M1.MeasuredElAngle;
 		HALL_M1.CompSpeed = 0;
 		HALL_M1._Super.hAvrMecSpeedUnit = 0;
-		//The boot capacitors of the high side drivers can be empty after a pause. Keep the
-		//low sides on for one PWM period to charge them. Must not be interrupted by another
-		//task, because the low sides short the motor.
-		taskENTER_CRITICAL();
-		PWMC_TurnOnLowSides(&PWM_Handle_M1._Super);
-		PWMC_SwitchOnPWM(&PWM_Handle_M1._Super); //50% duty starts with the next PWM period
-		taskEXIT_CRITICAL();
+		PWMC_SwitchOnPWM(&PWM_Handle_M1._Super);
 	}
 }
 
