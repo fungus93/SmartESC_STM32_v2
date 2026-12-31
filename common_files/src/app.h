@@ -40,7 +40,6 @@ enum dash_mode{
 typedef struct {
 	uint8_t mode;
 	uint8_t battery;
-	uint8_t light;
 	uint8_t beep;
 	uint8_t speed;
 	uint8_t faultcode;
@@ -55,8 +54,9 @@ float app_adc_get_decoded_level2(void);
 void app_adc_stop_output(void);
 void app_adc_set_mode(uint8_t mode_bit);
 void app_adc_clear_mode(uint8_t mode_bit);
-void app_adc_speed_mode(uint8_t speed);
 void app_adc_set_adc(uint8_t AD1, uint8_t AD2);
-void app_timer_update_period();
+void app_adc_sample(void);
+void app_adc_configure(void);
+void app_adc_print_status(PACKET_STATE_t * phandle);
 void app_adc_init_timer();
 #endif /* APP_H_ */

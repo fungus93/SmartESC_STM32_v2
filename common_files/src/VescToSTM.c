@@ -109,7 +109,12 @@ int16_t VescToSTM_Iq_lim_hook(int16_t iq){
 	uint16_t temp = NTC_GetAvTemp_d(pMCT[M1]->pTemperatureSensor);
 	if(temp < fp.temp_cut_start){
 		app_adc_set_mode(DASH_MODE_TEMP);
-		iq = utils_map_int(temp, fp.temp_cut_start, fp.battery_cut_end, 0, iq);
+		//NTC value falls with rising temperature, so temp_cut_end < temp_cut_start
+		if(temp <= fp.temp_cut_end){
+			iq = 0;
+		}else{
+			iq = utils_map_int(temp, fp.temp_cut_start, fp.temp_cut_end, iq, 0);
+		}
 	}else{
 		app_adc_clear_mode(DASH_MODE_TEMP);
 	}
@@ -303,6 +308,9 @@ void VescToSTM_handle_timeout(){
 		}
 	}
 };
+bool VescToSTM_timeout_enabled(){
+	return timeout_enable;
+}
 void VescToSTM_enable_timeout(bool enbale){
 	timeout_enable = enbale;
 }
@@ -338,7 +346,7 @@ void VescToSTM_update_torque(int32_t q, int32_t min_erpm, int32_t max_erpm){
 		SpeednTorqCtrlM1.PISpeed->wUpperIntegralLimit = q * SP_KIDIV;
 		SpeednTorqCtrlM1.PISpeed->wLowerIntegralLimit = mc_conf.s_pid_allow_braking ? -q * SP_KIDIV : 0;
 		SpeednTorqCtrlM1.PISpeed->hUpperOutputLimit = q;
-		SpeednTorqCtrlM1.PISpeed->hLowerOutputLimit = mc_conf.s_pid_allow_braking ? -q * SP_KIDIV : 0;
+		SpeednTorqCtrlM1.PISpeed->hLowerOutputLimit = mc_conf.s_pid_allow_braking ? -q : 0;
 		if(MCI_RampCompleted(pMCI[M1])){
 			MCI_ExecSpeedRamp(pMCI[M1], VescToSTM_erpm_to_speed(max_erpm), 0);
 		}
@@ -346,7 +354,7 @@ void VescToSTM_update_torque(int32_t q, int32_t min_erpm, int32_t max_erpm){
 	}else{
 		SpeednTorqCtrlM1.PISpeed->wUpperIntegralLimit = mc_conf.s_pid_allow_braking ? -q * SP_KIDIV : 0;
 		SpeednTorqCtrlM1.PISpeed->wLowerIntegralLimit = q * SP_KIDIV;
-		SpeednTorqCtrlM1.PISpeed->hUpperOutputLimit = mc_conf.s_pid_allow_braking ? -q * SP_KIDIV : 0;
+		SpeednTorqCtrlM1.PISpeed->hUpperOutputLimit = mc_conf.s_pid_allow_braking ? -q : 0;
 		SpeednTorqCtrlM1.PISpeed->hLowerOutputLimit = q;
 		if(MCI_RampCompleted(pMCI[M1])){
 			MCI_ExecSpeedRamp(pMCI[M1], VescToSTM_erpm_to_speed(min_erpm) , 0);

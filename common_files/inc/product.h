@@ -44,9 +44,6 @@
 
 #define ADC_SAMPLE_MAX_LEN 													 500
 
-#define BRAKE_LIGHT_GPIO_Port												 REAR_LED_GPIO_Port
-#define BRAKE_LIGHT_Pin														 REAR_LED_Pin
-
 // Setting limits
 #define HW_LIM_CURRENT			-70.0, 70.0
 #define HW_LIM_CURRENT_IN		-70.0, 70.0
@@ -81,6 +78,17 @@
 #define APP_USART_DMA														 huart1
 #define APP_USART_TX_DMA												     hdma_usart1_tx
 #define APP_USART_RX_DMA													 hdma_usart1_rx
+
+#define HALL_DIAG_ENABLE	1	//terminal command "hall"
+
+//Analog throttle and brake, used when the app is set to ADC or ADC+UART.
+//These are the phase A/B voltage inputs: R19 (PA6) and R21 (PA7) MUST be removed,
+//otherwise the motor voltage is read as throttle!
+#define THROTTLE_ADC_CHANNEL                                                 MC_ADC_CHANNEL_6
+#define BRAKE_ADC_CHANNEL                                                    MC_ADC_CHANNEL_7
+//Voltage at the pin outside of this range means broken wiring
+#define ANALOG_IN_MIN_V                                                      0.25
+#define ANALOG_IN_MAX_V                                                      3.0
 
 //Current Measurement
 #define RSHUNT                        										 0.00200

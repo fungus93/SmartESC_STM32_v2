@@ -1,7 +1,5 @@
 # G30: nerede kaldık
 
-> **Not (31.12):** Yazılım orijinal haline döndürüldü. Aşağıda "yapıldı" denen G30 düzeltmeleri şu an kodda yok, git geçmişinde duruyor (`45c69ed` ve öncesi).
-
 Son güncelleme: 30.12.2026. Dal: `claude/friendly-brown-cpifpf`
 
 **Durum: beklemede.** Yazılım derleniyor, gerçek kartta denenmedi. Analog gaz/fren G30'da yok, çünkü hangi pinlerin kullanılabileceği doğrulanmadı.

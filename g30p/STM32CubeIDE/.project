@@ -304,7 +304,7 @@
 		<link>
 			<name>Application/User/task_pwr.h</name>
 			<type>1</type>
-			<locationURI>PARENT-2-PROJECT_LOC/common_files/inc/task_pwr.h</locationURI>
+			<locationURI>PARENT-2-PROJECT_LOC/common_files/src/task_pwr.h</locationURI>
 		</link>
 		<link>
 			<name>Application/User/temperature.c</name>

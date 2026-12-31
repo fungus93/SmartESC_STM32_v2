@@ -12,6 +12,8 @@
 #include "VescToSTM.h"
 #include "conf_general.h"
 #include "utils.h"
+#include "app.h"
+#include "task_LED.h"
 
 void terminal_top(PACKET_STATE_t * phandle){
     TaskStatus_t * taskStats;
@@ -46,6 +48,25 @@ void terminal_top(PACKET_STATE_t * phandle){
 #if MUSIC_ENABLE
 extern MUSIC_PARAM bldc_music;
 #endif
+
+#if HALL_DIAG_ENABLE
+//Shows the hall signals since the last call and then clears the counters
+static void terminal_hall(PACKET_STATE_t * phandle) {
+	const uint8_t * lut = HALL_M1.lut;
+	const uint16_t * n = HALL_Diag.state;
+
+	commands_printf(phandle, "hall now %d, table %d %d %d %d %d %d %d %d", HALL_read(&HALL_M1),
+			lut[0], lut[1], lut[2], lut[3], lut[4], lut[5], lut[6], lut[7]);
+	commands_printf(phandle, "edges 1-6: %d %d %d %d %d %d", n[1], n[2], n[3], n[4], n[5], n[6]);
+	commands_printf(phandle, "invalid %d, skipped %d, reversals %d", n[0] + n[7], HALL_Diag.skipped, HALL_Diag.reversals);
+	commands_printf(phandle, "faults since start %d, last %d", motor_fault_count, motor_fault_last);
+
+	memset(HALL_Diag.state, 0, sizeof(HALL_Diag.state));
+	HALL_Diag.skipped = 0;
+	HALL_Diag.reversals = 0;
+}
+#endif
+
 void terminal_process_string(char *str, PACKET_STATE_t * phandle) {
 	enum { kMaxArgs = 16 };
 	int argc = 0;
@@ -72,6 +93,14 @@ void terminal_process_string(char *str, PACKET_STATE_t * phandle) {
 		set_music_command(Music1, &bldc_music);
 	}else if (strcmp(argv[0], "music_off") == 0){
 		set_music_command(Music_OFF, &bldc_music);
+	}
+#endif
+	else if (strcmp(argv[0], "adc") == 0) {
+		app_adc_print_status(phandle);
+	}
+#if HALL_DIAG_ENABLE
+	else if (strcmp(argv[0], "hall") == 0) {
+		terminal_hall(phandle);
 	}
 #endif
 	else if (strcmp(argv[0], "foc_openloop") == 0) {
@@ -110,30 +139,6 @@ void terminal_process_string(char *str, PACKET_STATE_t * phandle) {
 			}
 		}else{
 			commands_printf(phandle, "Usage: limits 0/1");
-		}
-	}else if (strcmp(argv[0], "mode_speed") == 0){
-		if (argc == 3){
-			int num = atoi(argv[1]);
-			utils_truncate_number_int(&num, 1, 3);
-			int speed = atoi(argv[2]);
-			utils_truncate_number_int(&speed, 5, 1338);
-			mc_conf.modes_kmh_limits[num-1] = speed;
-			commands_printf(phandle, "Set mode %d to %d kmh", num, speed);
-		}else{
-			commands_printf(phandle, "Usage: mode_speed [1-3] [kmh]");
-		}
-	}else if (strcmp(argv[0], "mode_scale") == 0){
-		if (argc == 3){
-			int num = atoi(argv[1]);
-			utils_truncate_number_int(&num, 1, 3);
-			num--;
-			int percent = atoi(argv[2]);
-			utils_truncate_number_int(&percent, 0, 100);
-			float scale = 1.0 / 100 * percent;
-			mc_conf.modes_curr_scale[num] = scale;
-			commands_printf(phandle, "Set mode %d to %d percent", num, percent);
-		}else{
-			commands_printf(phandle, "Usage: mode_scale [1-3] [percent]");
 		}
 	}
 }
