@@ -345,7 +345,13 @@ void VescToSTM_pwm_start(void){
 		HALL_M1._Super.hElAngle = HALL_M1.MeasuredElAngle;
 		HALL_M1.CompSpeed = 0;
 		HALL_M1._Super.hAvrMecSpeedUnit = 0;
-		PWMC_SwitchOnPWM(&PWM_Handle_M1._Super);
+		//The boot capacitors of the high side drivers can be empty after a pause. Keep the
+		//low sides on for one PWM period to charge them. Must not be interrupted by another
+		//task, because the low sides short the motor.
+		taskENTER_CRITICAL();
+		PWMC_TurnOnLowSides(&PWM_Handle_M1._Super);
+		PWMC_SwitchOnPWM(&PWM_Handle_M1._Super); //50% duty starts with the next PWM period
+		taskEXIT_CRITICAL();
 	}
 }
 
