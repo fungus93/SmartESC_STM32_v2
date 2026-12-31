@@ -37,6 +37,8 @@ extern osThreadId_t PwrHandle;
 void task_PWR_init();
 void poweroff(void);
 void power_control(uint8_t pwr);
+void watchdog_start(void);
+void watchdog_kick(void);
 void task_PWR(void *argument);
 void PWR_set_shutdown_time(uint32_t seconds);
 

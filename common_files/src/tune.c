@@ -32,6 +32,10 @@
  * false: Something went wrong
  */
 bool tune_mcpwm_foc_hall_detect(float current, uint8_t *hall_table) {
+	if(!VescToSTM_wait_running()){
+		memset(hall_table, 255, 8);
+		return false;
+	}
 	VescToSTM_set_open_loop(true, 0, 0);
 	VescToSTM_pwm_force(true, true);
 	VescToSTM_enable_timeout(false);
@@ -117,7 +121,6 @@ float tune_foc_measure_resistance(float current, int samples) {
 	VescToSTM_enable_timeout(false);
 
 	MCI_ExecTorqueRamp(pMCI[M1], 0, 0);
-	MCI_StartMotor( pMCI[M1] );
 
 	// Lock the motor
 	VescToSTM_set_open_loop(true, 0, 0);
@@ -288,6 +291,10 @@ float tune_foc_measure_inductance_current(float curr_goal, int samples) {
 bool tune_foc_measure_res_ind(float *res, float *ind) {
 	float current = mc_conf.l_current_max / 2.0;
 
+	*res = 0.0;
+	*ind = 0.0;
+	if(!VescToSTM_wait_running()) return false;
+
 	*res = tune_foc_measure_resistance(current, 3000);
 	*ind = tune_foc_measure_inductance_current(current, 100);
 
@@ -325,6 +332,11 @@ bool tune_foc_measure_res_ind(float *res, float *ind) {
 bool tune_foc_measure_flux_linkage_openloop(float current, float duty,
 		float erpm_per_sec, float res, float ind, float *linkage,
 		float *linkage_undriven, float *undriven_samples) {
+	*linkage = 0.0;
+	*linkage_undriven = 0.0;
+	*undriven_samples = 0.0;
+	if(!VescToSTM_wait_running()) return false;
+
 	VescToSTM_pwm_force(true, true);
 	bool result = false;
 
@@ -438,6 +450,8 @@ bool tune_foc_measure_r_l_imax(float current_min, float current_max, float max_p
 		current_start = current_min * 1.1;
 	}
 
+	if(!VescToSTM_wait_running()) return false;
+
 	const float res_old = mc_conf.foc_motor_r;
 
 	float i_last = 0.0;
@@ -460,5 +474,6 @@ bool tune_foc_measure_r_l_imax(float current_min, float current_max, float max_p
 
 	mc_conf.foc_motor_r = res_old;
 
-	return true;
+	// A fault switches the PWM off, the measured values are wrong then
+	return pMCI[M1]->pSTM->hFaultOccurred == 0 && *r > 0.0 && *r < 100.0 && *l > 0.0;
 }

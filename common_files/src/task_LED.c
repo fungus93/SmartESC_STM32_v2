@@ -69,34 +69,43 @@ void task_LED(void * argument)
 {
 	uint32_t last_fault_time=0;
 	uint16_t last_fault = 0;
+	uint32_t over_current_time = 0;
+	uint8_t over_current_count = 0;
+	uint8_t slow = 0;
 	/* Infinite loop */
 	for(;;)
 	{
-		if(pMCI[M1]->pSTM->hFaultOccurred){
-			if(last_fault != pMCI[M1]->pSTM->hFaultOccurred){
+		uint16_t fault = pMCI[M1]->pSTM->hFaultOccurred;
+		uint32_t now = xTaskGetTickCount() / 2;
+		if(fault){
+			if(last_fault != fault){
 #if HALL_DIAG_ENABLE
-				motor_fault_last = pMCI[M1]->pSTM->hFaultOccurred;
+				motor_fault_last = fault;
 				motor_fault_count++;
 #endif
-				last_fault_time = (xTaskGetTickCount() / 2) + mc_conf.m_fault_stop_time_ms;
-			}
-			last_fault = pMCI[M1]->pSTM->hFaultOccurred;
-			if((xTaskGetTickCount() / 2) > last_fault_time){
+				if(fault & ~last_fault & MC_BREAK_IN){
+					//A damaged power stage fails again and again, every start makes it worse
+					if(now - over_current_time > 60000) over_current_count = 0;
+					over_current_time = now;
+					over_current_count++;
+					if(over_current_count >= OVER_CURRENT_RETRIES) motor_locked = true;
+				}
+				last_fault_time = now + mc_conf.m_fault_stop_time_ms;
 #if ERROR_PRINTING && VESC_TOOL_ENABLE
-				commands_printf(((port_str*)argument)->phandle, "FAULTS: %x", last_fault);
-#endif
-
-#if AUTO_RESET_FAULT
-				MCI_FaultAcknowledged(pMCI[M1]);
-				VescToSTM_set_current(0, 0);
-				STM[M1].bState = RUN;
-				VescToSTM_pwm_start();
-
-				last_fault = 0;
+				if(((port_str*)argument)->phandle != NULL){
+					commands_printf(((port_str*)argument)->phandle, "FAULTS: %x", fault);
+				}
 #endif
 			}
+			last_fault = fault;
+#if AUTO_RESET_FAULT
+			if(now > last_fault_time && VescToSTM_reset_fault()){
+				last_fault = 0;
+			}
+#endif
 			prv_LED_blink(10);
 		}else{
+			VescToSTM_handle_start(&slow);
 			prv_LED_blink(50);
 		}
 

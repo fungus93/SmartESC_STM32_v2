@@ -836,8 +836,6 @@ __weak void TSK_SafetyTask(void)
   *         \link Motors_reference_number here \endlink
   * @retval None
   */
-uint8_t last_pwm_state=false;
-
 __weak void TSK_SafetyTask_PWMOFF(uint8_t bMotor)
 {
   /* USER CODE BEGIN TSK_SafetyTask_PWMOFF 0 */
@@ -853,23 +851,8 @@ __weak void TSK_SafetyTask_PWMOFF(uint8_t bMotor)
 
   if(bMotor == M1)
   {
-	  uint16_t voltage_fault = RVBS_CalcAvVbus(pBusSensorM1);
-	  if(voltage_fault==MC_UNDER_VOLT){
-		  CodeReturn |=  errMask[bMotor] & voltage_fault;
-
-		  VescToSTM_pwm_stop();
-		  last_pwm_state = false;
-	  }else if (voltage_fault==MC_OVER_VOLT){
-		  CodeReturn |=  errMask[bMotor] & voltage_fault;
-
-		  VescToSTM_pwm_stop();
-		  last_pwm_state = false;
-	  }else if (last_pwm_state==false){
-		  if(CodeReturn == MC_NO_ERROR){
-			  VescToSTM_pwm_start();
-			  last_pwm_state=true;
-		  }
-	  }
+	  /* The PWM is switched off below. After a fault the motor is only started by VescToSTM_handle_start */
+	  CodeReturn |= errMask[bMotor] & RVBS_CalcAvVbus(pBusSensorM1);
   }
 
   STM_FaultProcessing(&STM[bMotor], CodeReturn, ~CodeReturn); /* Update the STM according error code */
@@ -969,15 +952,25 @@ void startMediumFrequencyTask(void const * argument)
 }
 
 /* startSafetyTask function */
+/**
+ * Switch all MOSFETs off at once, when the program cannot go on.
+ */
+void motor_emergency_off(void)
+{
+	TIM1->BDTR &= ~TIM_BDTR_MOE;
+}
+
 void StartSafetyTask(void const * argument)
 {
   /* USER CODE BEGIN SF task 1 */
 	vTaskDelay(200);
+	watchdog_start();
   /* Infinite loop */
   for(;;)
   {
     /* delay of 500us */
     vTaskDelay(1);
+    watchdog_kick();
     TSK_SafetyTask();
     app_adc_sample();
     task_PWR(NULL);

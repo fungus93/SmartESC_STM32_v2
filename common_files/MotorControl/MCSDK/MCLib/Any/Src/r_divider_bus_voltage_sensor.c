@@ -170,6 +170,8 @@ __weak uint16_t RVBS_CalcAvVbus( RDivider_Handle_t * pHandle )
   uint16_t hAux;
   uint8_t i;
 
+  uint16_t hPrevious = pHandle->_Super.LatestConv;
+
   hAux = RCM_ExecRegularConv(pHandle->convHandle);
 
   if ( hAux != 0xFFFF )
@@ -195,6 +197,14 @@ __weak uint16_t RVBS_CalcAvVbus( RDivider_Handle_t * pHandle )
   }
 
   pHandle->_Super.FaultState = RVBS_CheckFaultState( pHandle );
+
+  /* The average is too slow when the motor charges the bus capacitor: two
+     samples in a row above the limit are enough for an over voltage */
+  if ( ( hAux != 0xFFFF ) && ( pHandle->OverVoltageThreshold > 0 ) &&
+       ( hAux > pHandle->OverVoltageThreshold ) && ( hPrevious > pHandle->OverVoltageThreshold ) )
+  {
+    pHandle->_Super.FaultState = MC_OVER_VOLT;
+  }
 
   return ( pHandle->_Super.FaultState );
 }

@@ -191,7 +191,10 @@
 #define BATTERY_SUPPORT_LIION												 1
 #define BATTERY_SUPPORT_LIFEPO												 1
 #define BATTERY_SUPPORT_LEAD												 1
-#define ABS_OVR_CURRENT_TRIP_MS												 2.0
+#define ABS_OVR_CURRENT_TRIP_MS												 0.2
+#define OVER_CURRENT_HARD													 28500	//in cnts (M365: 90A), trips with a single sample. The measurement ends at 32767
+#define OVER_CURRENT_RETRIES												 3		//The motor stays off after this many over current faults, one minute or less apart
+#define MOTOR_START_MAX_ERPM												 1000	//The motor is only started below this speed
 #define MIN_DUTY_FOR_PWM_FREEWHEEL											 20
 #define CURRENT_DISPLAY_OFFSET											     80   //in cnts
 

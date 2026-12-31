@@ -328,7 +328,9 @@ void VescToSTM_pwm_stop(void){
 }
 
 void VescToSTM_pwm_start(void){
-	if(PWM_Handle_M1._Super.PWM_off){
+	//The safety task must not switch the PWM off in the middle of this
+	taskENTER_CRITICAL();
+	if(PWM_Handle_M1._Super.PWM_off && !PWM_Handle_M1.OverCurrentFlag && STM_GetState(pMCI[M1]->pSTM) == RUN){
 		float fVd = 32768.0 / VescToSTM_get_bus_voltage() * motor_voltage;
 		utils_truncate_number(&fVd, -32767, 32767);
 		PIDIqHandle_M1.wIntegralTerm = fVd * TF_KIDIV;
@@ -338,6 +340,7 @@ void VescToSTM_pwm_start(void){
 		HALL_M1._Super.hAvrMecSpeedUnit = 0;
 		PWMC_SwitchOnPWM(&PWM_Handle_M1._Super);
 	}
+	taskEXIT_CRITICAL();
 }
 
 void VescToSTM_update_torque(int32_t q, int32_t min_erpm, int32_t max_erpm){
@@ -613,11 +616,95 @@ int32_t VescToSTM_get_rpm(){
 	return rpm;
 }
 
+static volatile enum {
+	MOTOR_REQ_NONE = 0,
+	MOTOR_REQ_START,	//Start the motor as soon as it is safe
+	MOTOR_REQ_HOLD		//Keep the motor off, e.g. while the configuration is written
+} motor_request;
+static volatile bool motor_detecting = false;	//A motor detection must not go on with a restarted motor
+volatile bool motor_locked = false;				//Too many over current faults
+
+/**
+ * Switch the PWM off. It is off when this function returns, and stays off until
+ * VescToSTM_start_motor() is called.
+ */
 void VescToSTM_stop_motor(){
-	MCI_StopMotor( pMCI[M1] );
+	motor_request = MOTOR_REQ_HOLD;
+	if(xTaskGetSchedulerState() != taskSCHEDULER_RUNNING) return;	//Init, the PWM was never on
+
+	for(int i = 0;i < 400;i++){
+		State_t state = STM_GetState(pMCI[M1]->pSTM);
+		if(state == STOP || state == STOP_IDLE || state == IDLE || state == FAULT_NOW || state == FAULT_OVER) break;
+		if(state == RUN) MCI_StopMotor( pMCI[M1] );	//A stop during the start would give a software fault
+		vTaskDelay(1);
+	}
+	PWMC_SwitchOffPWM(&PWM_Handle_M1._Super);
 }
+
+/**
+ * Request a motor start, see VescToSTM_handle_start.
+ */
 void VescToSTM_start_motor(){
-	MCI_StartMotor( pMCI[M1] );
+	motor_request = MOTOR_REQ_START;
+}
+
+/**
+ * Start the motor when this was requested and the wheel is slow. Starting on a
+ * turning wheel gives a high current and charges the bus capacitor.
+ * Must be called every 10 ms.
+ *
+ * @param slow
+ * Counts the calls with a slow wheel, 0 at the start
+ */
+void VescToSTM_handle_start(uint8_t * slow){
+	if(abs(VescToSTM_get_erpm()) > MOTOR_START_MAX_ERPM){
+		*slow = 0;
+	}else if(*slow < 20){
+		(*slow)++;
+	}
+	if(*slow < 20) return;
+
+	taskENTER_CRITICAL();
+	if(motor_request == MOTOR_REQ_START && STM_GetState(pMCI[M1]->pSTM) == IDLE){
+		VescToSTM_set_open_loop(false, 0, 0);
+		MCI_ExecTorqueRamp(pMCI[M1], 0, 0);
+		if(MCI_StartMotor(pMCI[M1])) motor_request = MOTOR_REQ_NONE;
+	}
+	taskEXIT_CRITICAL();
+}
+
+/**
+ * Wait until the motor is started.
+ *
+ * @return
+ * false: The motor has a fault or was not started within 10 seconds
+ */
+bool VescToSTM_wait_running(void){
+	for(int i = 0;i < 1000;i++){
+		if(pMCI[M1]->pSTM->hFaultOccurred) return false;
+		if(STM_GetState(pMCI[M1]->pSTM) == RUN) return true;
+		vTaskDelay(MS_TO_TICKS(10));
+	}
+	return false;
+}
+
+void VescToSTM_set_detecting(bool active){
+	motor_detecting = active;
+}
+
+/**
+ * Clear a motor fault and request a motor start.
+ *
+ * @return
+ * false: The fault is still present or the motor must stay off
+ */
+bool VescToSTM_reset_fault(void){
+	//The timeout is disabled during a single measurement
+	if(motor_locked || motor_detecting || !timeout_enable || !MCI_FaultAcknowledged(pMCI[M1])) return false;
+	taskENTER_CRITICAL();
+	if(motor_request != MOTOR_REQ_HOLD) motor_request = MOTOR_REQ_START;
+	taskEXIT_CRITICAL();
+	return true;
 }
 
 

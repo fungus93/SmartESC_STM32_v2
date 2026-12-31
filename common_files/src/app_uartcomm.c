@@ -226,6 +226,8 @@ void vTimerCallback( TimerHandle_t xTimer ){
 		}else if(pwr == 0.0 && brake == 0.0){
 			armed = true;
 		}
+		// After a fault or a stop the motor must not run on until the throttle was released
+		if(STM_GetState(pMCI[M1]->pSTM) != RUN) armed = false;
 		if(!armed) pwr = 0.0;	// the brake works without being armed
 	}
 #endif
@@ -385,7 +387,9 @@ void app_adc_print_status(PACKET_STATE_t * phandle){
 	if(!use_analog_in()) reason = "1 app is not ADC";
 	else if(!analog_in_ok(adc1)) reason = "2 throttle voltage out of range";
 	else if(use_brake && !analog_in_ok(adc2)) reason = "3 brake voltage out of range";
+	else if(motor_locked) reason = "11 over current several times, check the board and restart it";
 	else if(pMCI[M1]->pSTM->hFaultOccurred) reason = "4 motor fault";
+	else if(STM_GetState(pMCI[M1]->pSTM) != RUN) reason = "12 motor off, starts when the wheel is slow";
 	else if(app_is_output_disabled()) reason = "5 output disabled by VESC Tool";
 	else if(!VescToSTM_timeout_enabled()) reason = "6 motor detection active";
 	else if(SpeednTorqCtrlM1.SPD->open_loop) reason = "7 open loop active";

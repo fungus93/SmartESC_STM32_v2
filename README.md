@@ -114,6 +114,14 @@ Hall throttle on PA6 (MCU pin 16), hall brake lever on PA7 (MCU pin 17). These a
 
 Both inputs must be connected. Below 0.25V or above 3.0V on either one the motor is released. Without a brake lever, use the control type "Current": then only the throttle is checked, and there is no motor brake. After power on or a fault, the throttle works only after throttle and brake were released once.
 
+# Protection of the power stage
+
+- Over voltage: the PWM is switched off within 1 ms. The bus capacitors of the M365 are rated for 63V, so set `Maximum Input Voltage` a little above the full battery (48V for a 36V battery). The default is 56V. A bench supply cannot take back the energy of a braking motor, so do not brake hard with one.
+- Over current: the PWM is switched off after 0.2 ms above `Absolute Maximum Current`, or at once above 90A (M365). This is done in software, the board has no hardware protection. After three over currents, one minute or less apart, the motor stays off until the controller is restarted.
+- After a fault the motor starts again when the fault is gone, `Fault Stop Time` has passed and the wheel turns slower than 1000 ERPM. The throttle at the analog input must be released first.
+- Writing a configuration switches the motor off. It starts again when the wheel is slow.
+- A watchdog resets the controller when the program hangs.
+
 # ESP32 test module
 
 M365 connections :

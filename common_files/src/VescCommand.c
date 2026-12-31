@@ -43,7 +43,6 @@
 
 
 static void(* volatile send_func)(unsigned char *data, unsigned int len, PACKET_STATE_t * phandle) = 0;
-static volatile int fw_version_sent_cnt = 0;
 static disp_pos_mode display_position_mode;
 
 
@@ -278,7 +277,6 @@ void commands_process_packet(unsigned char *data, unsigned int len,
 		buffer[ind++] = 0;
 		buffer[ind++] = 0;
 
-		fw_version_sent_cnt++;
 
 		reply_func(send_buffer, ind, phandle);
 		} break;

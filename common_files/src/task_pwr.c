@@ -67,6 +67,27 @@ void task_PWR_init(port_str * port) {
 
 }
 
+/**
+ * Reset the processor when the safety task does not run for about 100 ms (67 to
+ * 133 ms), a reset switches the PWM off. It cannot be shorter: erasing a flash page
+ * stops the processor for up to 40 ms.
+ */
+void watchdog_start(void)
+{
+	__HAL_DBGMCU_FREEZE_IWDG();	//Not while the debugger has stopped the processor
+	IWDG->KR = 0xCCCC;	//start
+	IWDG->KR = 0x5555;	//unlock
+	IWDG->PR = 2;		//40 kHz / 16
+	IWDG->RLR = 250;
+	while(IWDG->SR);
+	watchdog_kick();
+}
+
+void watchdog_kick(void)
+{
+	IWDG->KR = 0xAAAA;
+}
+
 void power_control(uint8_t pwr)
 {
 	if(pwr == DEV_PWR_ON) {
@@ -77,7 +98,7 @@ void power_control(uint8_t pwr)
 		vTaskDelay(1);
 
 		HAL_GPIO_WritePin(TPS_ENA_GPIO_Port, TPS_ENA_Pin, GPIO_PIN_RESET);
-		while(1);
+		while(1) watchdog_kick();	//Wait for the power to go away, a reset would switch it on again
 	} else if(pwr == DEV_PWR_RESTART) {
 
 		/* Restart the system */

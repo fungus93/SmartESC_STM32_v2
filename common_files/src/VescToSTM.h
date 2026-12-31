@@ -59,6 +59,11 @@ void VescToSTM_set_temp_cut(float start, float end);
 
 void VescToSTM_stop_motor();
 void VescToSTM_start_motor();
+bool VescToSTM_wait_running(void);
+void VescToSTM_handle_start(uint8_t * slow);
+bool VescToSTM_reset_fault(void);
+void VescToSTM_set_detecting(bool active);
+extern volatile bool motor_locked;
 void VescToSTM_init_odometer(mc_configuration* mcconf);
 void VescToSTM_set_odometer(uint32_t meters);
 uint32_t VescToSTM_get_odometer();

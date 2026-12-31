@@ -32,6 +32,7 @@
 
 #include "mc_type.h"
 #include "stdlib.h"
+#include "product.h"
 
 /** @addtogroup MCSDK
   * @{
@@ -367,9 +368,12 @@ __weak void R3_2_GetPhaseCurrents( PWMC_Handle_t * pHdl, ab_t* pStator_Currents 
   pHandle->_Super.Ib = pStator_Currents->b;
   pHandle->_Super.Ic = -pStator_Currents->a - pStator_Currents->b;
 
-  if(pHandle->_Super.OverCurrent && ((abs(pHandle->_Super.Ia) > pHandle->_Super.OverCurrent) || (abs(pHandle->_Super.Ib) > pHandle->_Super.OverCurrent) || (abs(pHandle->_Super.Ic) > pHandle->_Super.OverCurrent))){
+  int32_t wMaxCurrent = MAX(abs(pHandle->_Super.Ia), MAX(abs(pHandle->_Super.Ib), abs(pHandle->_Super.Ic)));
+  bool bHardLimit = wMaxCurrent > OVER_CURRENT_HARD;
+
+  if(pHandle->_Super.OverCurrent && (bHardLimit || wMaxCurrent > pHandle->_Super.OverCurrent)){
 	  pHandle->_Super.OverCurrentCyclesCounter++;
-	  if(pHandle->_Super.OverCurrentCyclesCounter > pHandle->_Super.OverCurrentCycles){
+	  if(bHardLimit || pHandle->_Super.OverCurrentCyclesCounter > pHandle->_Super.OverCurrentCycles){
 		  pHandle->OverCurrentFlag = true;
 	  	  R3_2_SwitchOffPWM(pHdl);
 	  }

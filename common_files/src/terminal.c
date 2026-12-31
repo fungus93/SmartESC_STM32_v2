@@ -59,7 +59,8 @@ static void terminal_hall(PACKET_STATE_t * phandle) {
 			lut[0], lut[1], lut[2], lut[3], lut[4], lut[5], lut[6], lut[7]);
 	commands_printf(phandle, "edges 1-6: %d %d %d %d %d %d", n[1], n[2], n[3], n[4], n[5], n[6]);
 	commands_printf(phandle, "invalid %d, skipped %d, reversals %d", n[0] + n[7], HALL_Diag.skipped, HALL_Diag.reversals);
-	commands_printf(phandle, "faults since start %d, last %d", motor_fault_count, motor_fault_last);
+	commands_printf(phandle, "faults since start %d, last %d%s", motor_fault_count, motor_fault_last,
+			(RCC->CSR & RCC_CSR_IWDGRSTF) ? ", watchdog reset" : "");
 
 	memset(HALL_Diag.state, 0, sizeof(HALL_Diag.state));
 	HALL_Diag.skipped = 0;

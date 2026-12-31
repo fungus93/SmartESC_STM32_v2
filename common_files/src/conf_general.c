@@ -38,6 +38,7 @@
 #include "mcconf_default.h"
 #include <string.h>
 #include "main.h"
+#include "task_pwr.h"
 
 mc_configuration mc_conf;
 app_configuration appconf;
@@ -53,7 +54,7 @@ void conf_general_init(void) {
 	DEMCR |= DEMCR_TRCENA;
 	DWT_CTRL |= CYCCNTENA;
 
-	MCI_StartMotor(pMCI[M1]);
+	VescToSTM_start_motor();
 }
 
 /**
@@ -170,6 +171,7 @@ bool conf_general_write_flash(uint8_t page, uint8_t * data, uint16_t size){
 	s_eraseinit.TypeErase   = FLASH_TYPEERASE_PAGES;
 	s_eraseinit.PageAddress = 0x08000000 + ((uint32_t)page*PAGE_SIZE);
 	s_eraseinit.NbPages     = 1;
+	watchdog_kick();	//The processor stops during the erase
 	HAL_FLASHEx_Erase(&s_eraseinit, &page_error);
 
 	for (unsigned int i = 0;i < size;i++) {
@@ -199,15 +201,12 @@ bool conf_general_write_flash(uint8_t page, uint8_t * data, uint16_t size){
 bool conf_general_store_app_configuration(app_configuration *conf) {
 	bool is_ok = true;
 	VescToSTM_stop_motor();
-	vTaskDelay(300);
 
 	conf->crc = app_calc_crc(conf);
 
 
 	is_ok = conf_general_write_flash(APP_PAGE, (uint8_t*)conf, sizeof(app_configuration));
 
-	vTaskDelay(500);
-	MCI_ExecTorqueRamp(pMCI[M1], 0, 0);
 	VescToSTM_start_motor();
 
 	return is_ok;
@@ -221,7 +220,6 @@ bool conf_general_store_app_configuration(app_configuration *conf) {
  */
 bool conf_general_store_mc_configuration(mc_configuration *conf, bool is_motor_2) {
 	VescToSTM_stop_motor();
-	vTaskDelay(300);
 
 	bool is_ok = true;
 
@@ -231,8 +229,6 @@ bool conf_general_store_mc_configuration(mc_configuration *conf, bool is_motor_2
 
 	is_ok = conf_general_write_flash(CONF_PAGE, (uint8_t*)conf, sizeof(mc_configuration));
 
-	vTaskDelay(500);
-	MCI_ExecTorqueRamp(pMCI[M1], 0, 0);
 	VescToSTM_start_motor();
 
 	return is_ok;
@@ -335,8 +331,14 @@ void conf_general_setup_f_sw(uint32_t f_sw){
 	};
 }
 
+/**
+ * Apply a motor configuration. This switches the motor off, call
+ * VescToSTM_start_motor() afterwards.
+ */
 void conf_general_setup_mc(mc_configuration *mcconf) {
 
+	// The timer setup bypasses the dead time, so the PWM must be off
+	VescToSTM_stop_motor();
 	conf_general_setup_f_sw(mcconf->foc_f_sw);
 
 	float current_max = mcconf->l_current_max * CURRENT_FACTOR_A * mcconf->l_current_max_scale;
@@ -510,6 +512,9 @@ int conf_general_detect_apply_all_foc(float max_power_loss,	bool store_mcconf_on
 	// the fault disappears.
 	vTaskDelay(MS_TO_TICKS(1000));
 
+	// No restart after a fault, the measurement would be wrong
+	VescToSTM_set_detecting(true);
+
 	// Disable timeout
 	VescToSTM_enable_timeout(false);
 
@@ -523,6 +528,9 @@ int conf_general_detect_apply_all_foc(float max_power_loss,	bool store_mcconf_on
 	if (!res_r_l_imax_m1) {
 		conf_general_setup_mc(mcconf_old);
 		vPortFree(mcconf_old);
+		VescToSTM_enable_timeout(true);
+		VescToSTM_set_detecting(false);
+		VescToSTM_start_motor();
 		return -11;
 	}
 
@@ -537,14 +545,13 @@ int conf_general_detect_apply_all_foc(float max_power_loss,	bool store_mcconf_on
 	}
 
 
-	if (res) {
+	if (res && !pMCI[M1]->pSTM->hFaultOccurred) {
 		mcconf_old->l_current_max = i_max;
 		mcconf_old->l_current_min = -i_max;
 		mcconf_old->motor_type = MOTOR_TYPE_FOC;
 		mcconf_old->foc_motor_r = r;
 		mcconf_old->foc_motor_l = l;
 		mcconf_old->foc_motor_flux_linkage = lambda;
-		VescToSTM_stop_motor();
 		conf_general_calc_apply_foc_cc_kp_ki_gain(mcconf_old, 1000);
 		conf_general_setup_mc(mcconf_old);
 
@@ -558,8 +565,8 @@ int conf_general_detect_apply_all_foc(float max_power_loss,	bool store_mcconf_on
 		// This will also store the settings to emulated eeprom and send them to vesc tool
 
 		uint8_t hall_tab[8];
-		bool res = tune_mcpwm_foc_hall_detect((i_max / 3.0), hall_tab);
-		if(res==true){
+		bool res = VescToSTM_wait_running() && tune_mcpwm_foc_hall_detect((i_max / 3.0), hall_tab);
+		if(res==true && !pMCI[M1]->pSTM->hFaultOccurred){
 			memcpy(mcconf_old->foc_hall_table,hall_tab, 8);
 			conf_general_setup_mc(mcconf_old);
 			commands_send_mcconf(COMM_GET_MCCONF, mcconf_old, phandle);
@@ -577,6 +584,8 @@ int conf_general_detect_apply_all_foc(float max_power_loss,	bool store_mcconf_on
 	if (result < 0) {
 		conf_general_setup_mc(mcconf);
 	}
+	VescToSTM_set_detecting(false);
+	VescToSTM_start_motor();
 
 	vPortFree(mcconf_old);
 
